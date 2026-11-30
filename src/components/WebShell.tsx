@@ -11,11 +11,16 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import WebView from 'react-native-webview';
-import type { WebViewNavigation } from 'react-native-webview/lib/WebViewTypes';
+import type { WebViewMessageEvent, WebViewNavigation } from 'react-native-webview/lib/WebViewTypes';
 import { router, useFocusEffect } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import ReportPdfExportSheet from './ReportPdfExportSheet';
 import { printerService } from '../services/printerService';
+import {
+  cacheReportPdf, clearReportPdf, pruneReportPdfCache, supportsReportPdfExport, validateReportPdf,
+  type ReportPdfFile,
+} from '../services/reportPdfExport';
 import { webBridge } from '../services/webBridge';
 import { usePrinterStore } from '../store/printerStore';
 import { useAuthStore } from '../store/authStore';
@@ -25,6 +30,8 @@ import { toast } from '../store/toastStore';
 import { useSplashStore } from '../store/splashStore';
 import { printWebVoucher } from '../features/pos/printWebVoucher';
 import { NATIVE_POS_ENABLED, WEB_APP_URL } from '../config';
+
+const webAppOrigin = new URL(WEB_APP_URL).origin;
 
 // Dev builds only: forwards the web app's console.error (with any axios request details) to the
 // Metro terminal, so a failed API call inside the WebView shows its URL and status there.
@@ -60,6 +67,10 @@ const DEV_LOG_JAVASCRIPT = `
 const INJECTED_JAVASCRIPT = `
   window.isCommercialMobileApp = true;
   (function() {
+    if (${supportsReportPdfExport} && window.location.origin === ${JSON.stringify(webAppOrigin)}) {
+      window.khitSlikReportPdfExport = 1;
+    }
+
     function syncAuthToken() {
       try {
         var token = localStorage.getItem('authToken');
@@ -179,7 +190,13 @@ export default function WebShell() {
   const printingVoucherRef = useRef(false);
   const [canGoBack, setCanGoBack] = useState(false);
   const [hasError, setHasError] = useState(false);
+  const reportPdfRequest = useRef<string | null>(null);
+  const [reportPdf, setReportPdf] = useState<ReportPdfFile | null>(null);
 
+  useEffect(() => {
+    if (supportsReportPdfExport) void pruneReportPdfCache();
+    return () => { reportPdfRequest.current = null; };
+  }, []);
 
   // Let native screens navigate the web app
   useEffect(() => {
@@ -245,12 +262,56 @@ export default function WebShell() {
   }, []);
 
   // WebView message bridge: Handle print requests and settings modal triggers
-  const handleWebViewMessage = useCallback(async (event: any) => {
+  const handleWebViewMessage = useCallback(async (event: WebViewMessageEvent) => {
     try {
       const message = JSON.parse(event.nativeEvent.data);
       if (!message || !message.type) return;
 
       switch (message.type) {
+        case 'EXPORT_REPORT_PDF': {
+          if (!supportsReportPdfExport || !isFocusedRef.current ||
+            !webAppOrigin || new URL(event.nativeEvent.url).origin !== webAppOrigin) break;
+
+          const { requestId } = message;
+          if (typeof requestId !== 'string' || requestId.length !== 36) break;
+          const respond = (status: 'ready' | 'error' | 'busy' | 'too_large') => {
+            webViewRef.current?.injectJavaScript(`
+              if (window.location.origin === ${JSON.stringify(webAppOrigin)}) {
+                window.dispatchEvent(new CustomEvent('khit-slik:report-pdf-result', {
+                  detail: ${JSON.stringify({ requestId, status })}
+                }));
+              }
+              true;
+            `);
+          };
+          if (reportPdfRequest.current) {
+            respond('busy');
+            break;
+          }
+          const validated = validateReportPdf(message);
+          if (validated.status !== 'valid') {
+            respond(validated.status);
+            break;
+          }
+
+          reportPdfRequest.current = requestId;
+          try {
+            const file = await cacheReportPdf(requestId, validated.filename, validated.base64);
+            if (reportPdfRequest.current !== requestId) {
+              await clearReportPdf(requestId);
+              break;
+            }
+            setReportPdf(file);
+            respond('ready');
+          } catch {
+            if (reportPdfRequest.current === requestId) {
+              reportPdfRequest.current = null;
+              respond('error');
+            }
+          }
+          break;
+        }
+
         case 'PRINT_RECEIPT': {
           const receiptData = message.data;
           try {
@@ -469,6 +530,13 @@ export default function WebShell() {
         startInLoadingState={true}
         renderLoading={renderLoading}
       />
+      {reportPdf && (
+        <ReportPdfExportSheet file={reportPdf} onClose={(retainFile) => {
+          setReportPdf(null);
+          reportPdfRequest.current = null;
+          if (!retainFile) void clearReportPdf(reportPdf.requestId);
+        }} />
+      )}
     </SafeAreaView>
   );
 }

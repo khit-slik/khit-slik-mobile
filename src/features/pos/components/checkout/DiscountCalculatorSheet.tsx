@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
-import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { Keyboard, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
+import { useKeyboardAwareScroll } from '../../hooks/useKeyboardAwareScroll';
 import { discountPercentFromAmount } from '../../lib';
 import { colors, formatMMK } from '../../theme';
 import BottomSheet from '../BottomSheet';
@@ -17,8 +18,13 @@ export default function DiscountCalculatorSheet({ visible, subtotal, onApply, on
   const [amountText, setAmountText] = useState('');
   const amount = Number(amountText);
   const percent = discountPercentFromAmount(amount, subtotal);
+  const amountInputRef = useRef<TextInput>(null);
+  const { scrollViewRef, scrollViewProps, onFieldFocus, onFieldBlur } = useKeyboardAwareScroll({
+    enabled: visible,
+  });
 
   const close = () => {
+    Keyboard.dismiss();
     setAmountText('');
     onClose();
   };
@@ -48,7 +54,12 @@ export default function DiscountCalculatorSheet({ visible, subtotal, onApply, on
         </View>
       }
     >
-      <View style={styles.body}>
+      <ScrollView
+        ref={scrollViewRef}
+        {...scrollViewProps}
+        contentContainerStyle={styles.body}
+        keyboardShouldPersistTaps="handled"
+      >
         <View style={styles.subtotalBox}>
           <Text style={styles.muted}>Current Subtotal</Text>
           <Text style={styles.subtotal}>{formatMMK(subtotal)}</Text>
@@ -56,12 +67,15 @@ export default function DiscountCalculatorSheet({ visible, subtotal, onApply, on
 
         <Text style={styles.label}>Discount Amount (MMK)</Text>
         <TextInput
+          ref={amountInputRef}
           style={styles.input}
           value={amountText}
           onChangeText={(text) => setAmountText(text.replace(/[^0-9.]/g, ''))}
           placeholder="Enter discount amount..."
           keyboardType="decimal-pad"
           autoFocus
+          onFocus={() => onFieldFocus(amountInputRef.current)}
+          onBlur={() => onFieldBlur(amountInputRef.current)}
         />
 
         {amount > 0 && (
@@ -82,7 +96,7 @@ export default function DiscountCalculatorSheet({ visible, subtotal, onApply, on
             )}
           </View>
         )}
-      </View>
+      </ScrollView>
     </BottomSheet>
   );
 }

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -23,6 +24,7 @@ import AddCustomerSheet from '../../pos/components/checkout/AddCustomerSheet';
 import CustomerPicker from '../../pos/components/checkout/CustomerPicker';
 import OptionCard from '../../pos/components/checkout/OptionCard';
 import OptionPickerSheet from '../../pos/components/OptionPickerSheet';
+import { useKeyboardAwareScroll } from '../../pos/hooks/useKeyboardAwareScroll';
 import { useCreditPersonas } from '../../pos/hooks/usePosData';
 import { getTodayDateString, SELECTABLE_PAYMENT_METHODS } from '../../pos/lib';
 import { colors, formatMMK, TABLET_MIN_WIDTH } from '../../pos/theme';
@@ -88,8 +90,25 @@ export default function PreOrderCheckoutForm({ title, submitLabel, onSubmit, onC
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submittingRef = useRef(false);
 
+  const deliveryFeeInputRef = useRef<TextInput>(null);
+  const discountInputRef = useRef<TextInput>(null);
+  const depositInputRef = useRef<TextInput>(null);
+  const noteInputRef = useRef<TextInput>(null);
+  const { scrollViewRef, scrollViewProps, onFieldFocus, onFieldBlur, onFieldContentSizeChange } =
+    useKeyboardAwareScroll({ enabled: picker === null });
+
   const { width } = useWindowDimensions();
   const isTablet = width >= TABLET_MIN_WIDTH;
+
+  const handleClose = () => {
+    Keyboard.dismiss();
+    close();
+  };
+
+  const openPicker = (next: Exclude<Picker, null>) => {
+    Keyboard.dismiss();
+    setPicker(next);
+  };
 
   // Nothing to save (the screen was restored after the form was cleared): close the popup
   const isEmpty = form.items.length === 0 && !isSubmitting;
@@ -151,10 +170,11 @@ export default function PreOrderCheckoutForm({ title, submitLabel, onSubmit, onC
   return (
     <SafeAreaView style={styles.overlay} edges={['top', 'bottom', 'left', 'right']}>
       {/* Tapping outside the card closes it; the form is kept */}
-      <Pressable style={StyleSheet.absoluteFill} onPress={close} />
+      <Pressable style={StyleSheet.absoluteFill} onPress={handleClose} />
       <KeyboardAvoidingView
         style={styles.avoider}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior="padding"
+        enabled={picker === null}
         pointerEvents="box-none"
       >
         <View style={[styles.card, { maxWidth: isTablet ? 640 : '95%' }]}>
@@ -165,15 +185,21 @@ export default function PreOrderCheckoutForm({ title, submitLabel, onSubmit, onC
                 ပစ္စည်းများ: {totals.itemCount} ခု | စုစုပေါင်း: {formatMMK(totals.subtotal)}
               </Text>
             </View>
-            <TouchableOpacity onPress={close} style={styles.closeButton} hitSlop={8}>
+            <TouchableOpacity onPress={handleClose} style={styles.closeButton} hitSlop={8}>
               <Ionicons name="close" size={18} color={colors.textMuted} />
             </TouchableOpacity>
           </View>
 
-          <ScrollView style={styles.scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+          <ScrollView
+            ref={scrollViewRef}
+            {...scrollViewProps}
+            style={styles.scroll}
+            contentContainerStyle={styles.body}
+            keyboardShouldPersistTaps="handled"
+          >
             <Section label="ဝယ်သူ" required>
               <View style={styles.customerRow}>
-                <TouchableOpacity style={styles.selectField} onPress={() => setPicker('customer')}>
+                <TouchableOpacity style={styles.selectField} onPress={() => openPicker('customer')}>
                   <Ionicons name="person-outline" size={18} color={colors.textMuted} />
                   <Text style={[styles.selectText, !form.customer && styles.placeholder]} numberOfLines={1}>
                     {form.customer ? preOrderCustomerLabel(form.customer) : 'အမည် သို့မဟုတ် ဖုန်းဖြင့် ရှာမယ်...'}
@@ -187,7 +213,7 @@ export default function PreOrderCheckoutForm({ title, submitLabel, onSubmit, onC
                 )}
                 <TouchableOpacity
                   style={styles.addCustomer}
-                  onPress={() => setPicker('addCustomer')}
+                  onPress={() => openPicker('addCustomer')}
                   activeOpacity={0.85}
                   accessibilityLabel="အသစ်ထည့်မယ်"
                 >
@@ -206,7 +232,7 @@ export default function PreOrderCheckoutForm({ title, submitLabel, onSubmit, onC
             </Section>
 
             <Section label="ပို့ဆောင်ရန်" hint="(မထည့်လည်းရ)">
-              <TouchableOpacity style={styles.selectField} onPress={() => setPicker('region')}>
+              <TouchableOpacity style={styles.selectField} onPress={() => openPicker('region')}>
                 <Ionicons name="location-outline" size={18} color={colors.textMuted} />
                 <Text style={[styles.selectText, !form.delivery.region && styles.placeholder]} numberOfLines={1}>
                   {form.delivery.region ? regionLabel(form.delivery.region) : 'တိုင်း/ပြည်နယ် ရွေးပါ'}
@@ -214,7 +240,7 @@ export default function PreOrderCheckoutForm({ title, submitLabel, onSubmit, onC
                 <Ionicons name="chevron-down" size={18} color={colors.textMuted} />
               </TouchableOpacity>
               {isYangon && (
-                <TouchableOpacity style={styles.selectField} onPress={() => setPicker('township')}>
+                <TouchableOpacity style={styles.selectField} onPress={() => openPicker('township')}>
                   <Ionicons name="map-outline" size={18} color={colors.textMuted} />
                   <Text style={[styles.selectText, !form.delivery.township && styles.placeholder]} numberOfLines={1}>
                     {form.delivery.township ? townshipLabel(form.delivery.township) : 'မြို့နယ် ရွေးပါ'}
@@ -224,12 +250,15 @@ export default function PreOrderCheckoutForm({ title, submitLabel, onSubmit, onC
               )}
               <View style={styles.inputWithUnit}>
                 <TextInput
+                  ref={deliveryFeeInputRef}
                   style={[styles.input, styles.flex]}
                   value={form.delivery.fee ? String(form.delivery.fee) : ''}
                   onChangeText={(text) => form.setDelivery({ fee: digitsOnly(text) })}
                   placeholder="ပို့ခ"
                   placeholderTextColor={colors.textFaint}
                   keyboardType="number-pad"
+                  onFocus={() => onFieldFocus(deliveryFeeInputRef.current)}
+                  onBlur={() => onFieldBlur(deliveryFeeInputRef.current)}
                 />
                 <Text style={styles.unit}>ကျပ်</Text>
               </View>
@@ -264,12 +293,15 @@ export default function PreOrderCheckoutForm({ title, submitLabel, onSubmit, onC
             {form.priceMode === 'discount' && (
               <Section label="လျှော့ဈေး (MMK)">
                 <TextInput
+                  ref={discountInputRef}
                   style={styles.input}
                   value={form.discountAmount ? String(form.discountAmount) : ''}
                   onChangeText={(text) => form.setDiscountAmount(digitsOnly(text))}
                   placeholder="0"
                   placeholderTextColor={colors.textFaint}
                   keyboardType="number-pad"
+                  onFocus={() => onFieldFocus(discountInputRef.current)}
+                  onBlur={() => onFieldBlur(discountInputRef.current)}
                 />
               </Section>
             )}
@@ -281,12 +313,15 @@ export default function PreOrderCheckoutForm({ title, submitLabel, onSubmit, onC
             ) : (
               <Section label="စရံငွေ (Deposit)" hint="(0 လည်းရ)">
                 <TextInput
+                  ref={depositInputRef}
                   style={[styles.input, styles.paidInput]}
                   value={form.deposit ? String(form.deposit) : ''}
                   onChangeText={(text) => form.setDeposit(digitsOnly(text))}
                   placeholder={`ပမာဏ ရိုက်ထည့်ပါ (${formatMMK(totals.total)} အထိ)`}
                   placeholderTextColor={colors.textFaint}
                   keyboardType="number-pad"
+                  onFocus={() => onFieldFocus(depositInputRef.current)}
+                  onBlur={() => onFieldBlur(depositInputRef.current)}
                 />
               </Section>
             )}
@@ -308,12 +343,16 @@ export default function PreOrderCheckoutForm({ title, submitLabel, onSubmit, onC
 
             <Section label="မှတ်ချက်">
               <TextInput
+                ref={noteInputRef}
                 style={[styles.input, styles.noteInput]}
                 value={form.note}
                 onChangeText={form.setNote}
                 multiline
                 textAlignVertical="top"
                 maxLength={500}
+                onFocus={() => onFieldFocus(noteInputRef.current)}
+                onBlur={() => onFieldBlur(noteInputRef.current)}
+                onContentSizeChange={() => onFieldContentSizeChange(noteInputRef.current)}
               />
             </Section>
           </ScrollView>
@@ -321,7 +360,7 @@ export default function PreOrderCheckoutForm({ title, submitLabel, onSubmit, onC
           <View style={styles.footer}>
             {validationError && <Text style={styles.validation}>{validationError}</Text>}
             <View style={styles.footerButtons}>
-              <TouchableOpacity style={styles.cancelButton} onPress={close}>
+              <TouchableOpacity style={styles.cancelButton} onPress={handleClose}>
                 <Text style={styles.cancelText}>မလုပ်တော့ပါ</Text>
               </TouchableOpacity>
               <TouchableOpacity

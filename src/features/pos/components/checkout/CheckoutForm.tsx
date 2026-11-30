@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -21,6 +22,7 @@ import { useCart, useCartTotals } from '../../../../store/cartStore';
 import { toast } from '../../../../store/toastStore';
 import { YANGON_REGION_CODE } from '../../../preOrder/lib/preOrder';
 import { useMyanmarLocations } from '../../../preOrder/hooks/useMyanmarLocations';
+import { useKeyboardAwareScroll } from '../../hooks/useKeyboardAwareScroll';
 import { useCreditPersonas } from '../../hooks/usePosData';
 import {
   CHECKOUT_ERROR_MESSAGES,
@@ -90,8 +92,27 @@ export default function CheckoutForm({ title, submitLabel, onSubmit, onClose: cl
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submittingRef = useRef(false);
 
+  const hasOpenSheet =
+    isPickerOpen || isAddCustomerOpen || isRegionPickerOpen || isTownshipPickerOpen || isCalculatorOpen;
+  const deliveryFeeInputRef = useRef<TextInput>(null);
+  const discountInputRef = useRef<TextInput>(null);
+  const paidAmountInputRef = useRef<TextInput>(null);
+  const noteInputRef = useRef<TextInput>(null);
+  const { scrollViewRef, scrollViewProps, onFieldFocus, onFieldBlur, onFieldContentSizeChange } =
+    useKeyboardAwareScroll({ enabled: !hasOpenSheet });
+
   const { width } = useWindowDimensions();
   const isTablet = width >= TABLET_MIN_WIDTH;
+
+  const handleClose = () => {
+    Keyboard.dismiss();
+    close();
+  };
+
+  const openSheet = (setter: React.Dispatch<React.SetStateAction<boolean>>) => {
+    Keyboard.dismiss();
+    setter(true);
+  };
 
   const closeCheckout = cart.closeCheckout;
   useEffect(() => closeCheckout, [closeCheckout]);
@@ -170,10 +191,11 @@ export default function CheckoutForm({ title, submitLabel, onSubmit, onClose: cl
   return (
     <SafeAreaView style={styles.overlay} edges={['top', 'bottom', 'left', 'right']}>
       {/* Tapping outside the card closes it; the cart is kept */}
-      <Pressable style={StyleSheet.absoluteFill} onPress={close} />
+      <Pressable style={StyleSheet.absoluteFill} onPress={handleClose} />
       <KeyboardAvoidingView
         style={styles.avoider}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior="padding"
+        enabled={!hasOpenSheet}
         pointerEvents="box-none"
       >
         <View style={[styles.card, { maxWidth: isTablet ? 640 : '95%' }]}>
@@ -184,15 +206,21 @@ export default function CheckoutForm({ title, submitLabel, onSubmit, onClose: cl
                 ပစ္စည်းများ: {totals.itemCount} ခု | စုစုပေါင်း: {formatMMK(totals.total)}
               </Text>
             </View>
-            <TouchableOpacity onPress={close} style={styles.closeButton} hitSlop={8}>
+            <TouchableOpacity onPress={handleClose} style={styles.closeButton} hitSlop={8}>
               <Ionicons name="close" size={18} color={colors.textMuted} />
             </TouchableOpacity>
           </View>
 
-          <ScrollView style={styles.scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+          <ScrollView
+            ref={scrollViewRef}
+            {...scrollViewProps}
+            style={styles.scroll}
+            contentContainerStyle={styles.body}
+            keyboardShouldPersistTaps="handled"
+          >
             <Section label="Customer" required>
               <View style={styles.customerRow}>
-                <TouchableOpacity style={styles.customerField} onPress={() => setIsPickerOpen(true)}>
+                <TouchableOpacity style={styles.customerField} onPress={() => openSheet(setIsPickerOpen)}>
                   <Ionicons name="person-outline" size={18} color={colors.textMuted} />
                   <Text
                     style={[styles.customerText, !selectedCustomer && styles.placeholder]}
@@ -210,7 +238,7 @@ export default function CheckoutForm({ title, submitLabel, onSubmit, onClose: cl
                 {/* Straight to the new-customer form, as on the web and offline-pos checkouts */}
                 <TouchableOpacity
                   style={styles.addCustomer}
-                  onPress={() => setIsAddCustomerOpen(true)}
+                  onPress={() => openSheet(setIsAddCustomerOpen)}
                   activeOpacity={0.85}
                   accessibilityLabel="အသစ်ထည့်မယ်"
                 >
@@ -232,7 +260,7 @@ export default function CheckoutForm({ title, submitLabel, onSubmit, onClose: cl
               <View style={isTablet ? styles.inputRow : styles.deliveryFields}>
                 <TouchableOpacity
                   style={[styles.customerField, !isTablet && styles.deliveryRegionField]}
-                  onPress={() => setIsRegionPickerOpen(true)}
+                  onPress={() => openSheet(setIsRegionPickerOpen)}
                   accessibilityRole="button"
                   accessibilityLabel="တိုင်း/ပြည်နယ် ရွေးပါ"
                   accessibilityValue={{ text: cart.deliveryRegion ? regionLabel(cart.deliveryRegion) : 'မရွေးပါ' }}
@@ -246,7 +274,7 @@ export default function CheckoutForm({ title, submitLabel, onSubmit, onClose: cl
                 {cart.deliveryRegion === YANGON_REGION_CODE && (
                   <TouchableOpacity
                     style={[styles.customerField, !isTablet && styles.deliveryRegionField]}
-                    onPress={() => setIsTownshipPickerOpen(true)}
+                    onPress={() => openSheet(setIsTownshipPickerOpen)}
                     accessibilityRole="button"
                     accessibilityLabel="မြို့နယ် ရွေးပါ"
                   >
@@ -259,6 +287,7 @@ export default function CheckoutForm({ title, submitLabel, onSubmit, onClose: cl
                 )}
                 <View style={[styles.deliveryFeeField, isTablet && styles.flex]}>
                   <TextInput
+                    ref={deliveryFeeInputRef}
                     style={[styles.input, styles.deliveryFeeInput]}
                     value={cart.deliveryFee ? String(cart.deliveryFee) : ''}
                     onChangeText={(text) => {
@@ -268,6 +297,8 @@ export default function CheckoutForm({ title, submitLabel, onSubmit, onClose: cl
                     placeholderTextColor={colors.textFaint}
                     keyboardType="number-pad"
                     accessibilityLabel="ပို့ခ (ကျပ်)"
+                    onFocus={() => onFieldFocus(deliveryFeeInputRef.current)}
+                    onBlur={() => onFieldBlur(deliveryFeeInputRef.current)}
                   />
                   <Text style={styles.deliveryFeeUnit}>ကျပ်</Text>
                 </View>
@@ -349,14 +380,17 @@ export default function CheckoutForm({ title, submitLabel, onSubmit, onClose: cl
               <Section label="လျှော့ဈေး (%)">
                 <View style={styles.inputRow}>
                   <TextInput
+                    ref={discountInputRef}
                     key={discountFieldKey}
                     style={[styles.input, styles.flex]}
                     defaultValue={cart.discountPercent ? String(Number(cart.discountPercent.toFixed(2))) : ''}
                     onChangeText={(text) => cart.setDiscountPercent(Math.min(100, Number(text) || 0))}
                     placeholder="0"
                     keyboardType="decimal-pad"
+                    onFocus={() => onFieldFocus(discountInputRef.current)}
+                    onBlur={() => onFieldBlur(discountInputRef.current)}
                   />
-                  <TouchableOpacity style={styles.calculatorButton} onPress={() => setIsCalculatorOpen(true)}>
+                  <TouchableOpacity style={styles.calculatorButton} onPress={() => openSheet(setIsCalculatorOpen)}>
                     <Ionicons name="calculator-outline" size={16} color={colors.primary} />
                     <Text style={styles.calculatorText}>MMK</Text>
                   </TouchableOpacity>
@@ -366,6 +400,7 @@ export default function CheckoutForm({ title, submitLabel, onSubmit, onClose: cl
 
             <Section label={cod ? "COD ငွေပမာဏ (ကျသင့်ငွေအပြည့်)" : "ပေးချေမှု ပမာဏ"}>
               <TextInput
+                ref={paidAmountInputRef}
                 style={[styles.input, styles.paidInput, (noUpfrontPayment || !activeMode) && styles.inputDisabled]}
                 value={cod ? String(Math.ceil(totals.total)) : foc ? '0' : cart.paidAmount ? String(cart.paidAmount) : ''}
                 onChangeText={(text) => cart.setPaidAmount(digitsOnly(text))}
@@ -373,11 +408,14 @@ export default function CheckoutForm({ title, submitLabel, onSubmit, onClose: cl
                 placeholder={`ပမာဏ ရိုက်ထည့်ပါ (${formatMMK(totals.total)})`}
                 placeholderTextColor={colors.textFaint}
                 keyboardType="number-pad"
+                onFocus={() => onFieldFocus(paidAmountInputRef.current)}
+                onBlur={() => onFieldBlur(paidAmountInputRef.current)}
               />
             </Section>
 
             <Section label="မှတ်ချက်" hint="(မထည့်လည်းရ)">
               <TextInput
+                ref={noteInputRef}
                 style={[styles.input, styles.noteInput]}
                 accessibilityLabel="မှတ်ချက် (မထည့်လည်းရ)"
                 value={cart.note}
@@ -385,6 +423,9 @@ export default function CheckoutForm({ title, submitLabel, onSubmit, onClose: cl
                 multiline
                 textAlignVertical="top"
                 maxLength={500}
+                onFocus={() => onFieldFocus(noteInputRef.current)}
+                onBlur={() => onFieldBlur(noteInputRef.current)}
+                onContentSizeChange={() => onFieldContentSizeChange(noteInputRef.current)}
               />
             </Section>
 
@@ -414,7 +455,7 @@ export default function CheckoutForm({ title, submitLabel, onSubmit, onClose: cl
               <Text style={styles.validation}>{CHECKOUT_ERROR_MESSAGES[validationError]}</Text>
             )}
             <View style={styles.footerButtons}>
-              <TouchableOpacity style={styles.cancelButton} onPress={close}>
+              <TouchableOpacity style={styles.cancelButton} onPress={handleClose}>
                 <Text style={styles.cancelText}>မလုပ်တော့ပါ</Text>
               </TouchableOpacity>
               <TouchableOpacity

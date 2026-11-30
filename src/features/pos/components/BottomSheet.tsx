@@ -1,6 +1,8 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  Keyboard,
   KeyboardAvoidingView,
+  LayoutChangeEvent,
   Modal,
   Platform,
   Pressable,
@@ -27,6 +29,8 @@ interface Props {
   maxHeight?: `${number}%`;
 }
 
+const COMPACT_AVAILABLE_HEIGHT = 260;
+
 export default function BottomSheet({
   visible,
   title,
@@ -37,25 +41,83 @@ export default function BottomSheet({
   maxHeight = '85%',
 }: Props) {
   const insets = useSafeAreaInsets();
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const [containerHeight, setContainerHeight] = useState(0);
+  const wasVisibleRef = useRef(visible);
+
+  useEffect(() => {
+    if (wasVisibleRef.current && !visible) {
+      Keyboard.dismiss();
+    }
+    wasVisibleRef.current = visible;
+  }, [visible]);
+
+  useEffect(() => {
+    if (!visible) return;
+
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+
+    const showSub = Keyboard.addListener(showEvent, (event) => {
+      setKeyboardHeight(event.endCoordinates?.height ?? 0);
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      setKeyboardHeight(0);
+    });
+
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, [visible]);
+
+  const handleClose = () => {
+    Keyboard.dismiss();
+    setKeyboardHeight(0);
+    onClose();
+  };
+
+  const handleBackdropLayout = (event: LayoutChangeEvent) => {
+    setContainerHeight(event.nativeEvent.layout.height);
+  };
+
+  const activeKeyboardHeight = visible ? keyboardHeight : 0;
+  const keyboardVisible = activeKeyboardHeight > 0;
+  const topInset = insets.top + 8;
+  const availableHeight =
+    containerHeight > 0 ? Math.max(containerHeight - activeKeyboardHeight - topInset, 0) : 0;
+  const compact = keyboardVisible && availableHeight > 0 && availableHeight < COMPACT_AVAILABLE_HEIGHT;
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={handleClose} statusBarTranslucent>
       <KeyboardAvoidingView
-        style={styles.backdrop}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={[styles.backdrop, { paddingTop: topInset }]}
+        behavior="padding"
+        enabled={visible}
+        onLayout={handleBackdropLayout}
       >
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={[styles.sheet, { maxHeight, paddingBottom: insets.bottom + 12 }]}>
-          <View style={styles.handle} />
-          <View style={styles.header}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={handleClose} />
+        <View
+          style={[
+            styles.sheet,
+            {
+              maxHeight: keyboardVisible ? '100%' : maxHeight,
+              // Account for bottom safe area once: when the keyboard is open,
+              // KeyboardAvoidingView's bottom padding already clears the bottom inset.
+              paddingBottom: keyboardVisible ? (compact ? 8 : 12) : insets.bottom + 12,
+            },
+          ]}
+        >
+          <View style={[styles.handle, compact && styles.handleCompact]} />
+          <View style={[styles.header, compact && styles.headerCompact]}>
             <Text style={styles.title}>{title}</Text>
             {headerRight}
-            <TouchableOpacity onPress={onClose} style={styles.closeButton} hitSlop={10}>
+            <TouchableOpacity onPress={handleClose} style={styles.closeButton} hitSlop={10}>
               <Ionicons name="close" size={18} color={colors.textMuted} />
             </TouchableOpacity>
           </View>
           <View style={styles.body}>{children}</View>
-          {footer}
+          {footer ? <View style={styles.footer}>{footer}</View> : null}
         </View>
         {/* Modals cover the root toast on Android, so the sheet shows its own */}
         <Toast />
@@ -84,6 +146,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.borderSoft,
     marginBottom: 8,
   },
+  handleCompact: {
+    marginBottom: 4,
+  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -93,6 +158,9 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
     borderBottomWidth: 1,
     borderBottomColor: colors.borderSoft,
+  },
+  headerCompact: {
+    paddingBottom: 8,
   },
   title: {
     fontSize: 18,
@@ -115,5 +183,8 @@ const styles = StyleSheet.create({
   },
   body: {
     flexShrink: 1,
+  },
+  footer: {
+    flexShrink: 0,
   },
 });

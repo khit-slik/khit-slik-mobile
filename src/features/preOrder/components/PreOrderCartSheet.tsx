@@ -1,5 +1,5 @@
-import React from 'react';
-import { FlatList, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import React, { useCallback, useEffect, useRef } from 'react';
+import { FlatList, Keyboard, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { dialog } from '../../../store/dialogStore';
@@ -16,7 +16,15 @@ interface Props {
 
 const digitsOnly = (text: string) => Number(text.replace(/[^0-9]/g, '')) || 0;
 
-function PreOrderRow({ item }: { item: PreOrderItem }) {
+function PreOrderRow({
+  item,
+  onInputFocus,
+  onInputBlur,
+}: {
+  item: PreOrderItem;
+  onInputFocus: () => void;
+  onInputBlur: () => void;
+}) {
   const changeQty = usePreOrder((state) => state.changeQty);
   const setQty = usePreOrder((state) => state.setQty);
   const setPrice = usePreOrder((state) => state.setPrice);
@@ -53,6 +61,8 @@ function PreOrderRow({ item }: { item: PreOrderItem }) {
             defaultValue={String(item.unitPrice)}
             keyboardType="number-pad"
             selectTextOnFocus
+            onFocus={onInputFocus}
+            onBlur={onInputBlur}
             onEndEditing={(e) => {
               const price = digitsOnly(e.nativeEvent.text);
               if (price !== item.unitPrice) setPrice(id, price);
@@ -70,6 +80,8 @@ function PreOrderRow({ item }: { item: PreOrderItem }) {
             defaultValue={String(item.qty)}
             keyboardType="number-pad"
             selectTextOnFocus
+            onFocus={onInputFocus}
+            onBlur={onInputBlur}
             onEndEditing={(e) => setQty(id, parseInt(e.nativeEvent.text, 10) || 1)}
           />
           <TouchableOpacity style={styles.stepButton} onPress={() => changeQty(id, 1)}>
@@ -90,6 +102,43 @@ export default function PreOrderCartSheet({ visible, onClose, onCheckout }: Prop
   const items = usePreOrder((state) => state.items);
   const clearItems = usePreOrder((state) => state.clearItems);
   const totals = usePreOrderTotals();
+  const listRef = useRef<FlatList<PreOrderItem>>(null);
+  const focusedIndexRef = useRef<number | null>(null);
+  const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const scrollFocusedRowIntoView = useCallback((index: number) => {
+    if (index < 0 || index >= items.length) return;
+    if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+    scrollTimerRef.current = setTimeout(() => {
+      scrollTimerRef.current = null;
+      listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true });
+    }, 80);
+  }, [items.length]);
+
+  useEffect(() => {
+    if (!visible) {
+      focusedIndexRef.current = null;
+      return;
+    }
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const sub = Keyboard.addListener(showEvent, () => {
+      if (focusedIndexRef.current !== null) {
+        scrollFocusedRowIntoView(focusedIndexRef.current);
+      }
+    });
+    return () => {
+      sub.remove();
+      if (scrollTimerRef.current) {
+        clearTimeout(scrollTimerRef.current);
+        scrollTimerRef.current = null;
+      }
+    };
+  }, [visible, scrollFocusedRowIntoView]);
+
+  const handleCheckout = () => {
+    Keyboard.dismiss();
+    onCheckout();
+  };
 
   const confirmClearAll = () => {
     dialog.confirm({
@@ -125,7 +174,7 @@ export default function PreOrderCartSheet({ visible, onClose, onCheckout }: Prop
           </View>
           <TouchableOpacity
             style={[styles.checkoutButton, items.length === 0 && styles.checkoutDisabled]}
-            onPress={onCheckout}
+            onPress={handleCheckout}
             disabled={items.length === 0}
             activeOpacity={0.85}
           >
@@ -135,9 +184,27 @@ export default function PreOrderCartSheet({ visible, onClose, onCheckout }: Prop
       }
     >
       <FlatList
+        ref={listRef}
         data={items}
         keyExtractor={(item) => item.product._id}
-        renderItem={({ item }) => <PreOrderRow item={item} />}
+        renderItem={({ item, index }) => (
+          <PreOrderRow
+            item={item}
+            onInputFocus={() => {
+              focusedIndexRef.current = index;
+              scrollFocusedRowIntoView(index);
+            }}
+            onInputBlur={() => {
+              if (focusedIndexRef.current === index) {
+                focusedIndexRef.current = null;
+              }
+            }}
+          />
+        )}
+        removeClippedSubviews={false}
+        onScrollToIndexFailed={({ averageItemLength, index }) => {
+          listRef.current?.scrollToOffset({ offset: Math.max(0, averageItemLength * index), animated: true });
+        }}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.list}
         ListEmptyComponent={<Text style={styles.empty}>မှာမယ့် ပစ္စည်း မရှိသေးပါ</Text>}

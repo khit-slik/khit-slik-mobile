@@ -1,5 +1,5 @@
-import React from 'react';
-import { FlatList, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import React, { useCallback, useEffect, useRef } from 'react';
+import { FlatList, Keyboard, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { useCart, useCartTotals } from '../../../store/cartStore';
@@ -19,7 +19,15 @@ const showError = (error: CartError | undefined) => {
   if (error) toast.error(CART_ERROR_MESSAGES[error]);
 };
 
-function CartRow({ item }: { item: CartItem }) {
+function CartRow({
+  item,
+  onInputFocus,
+  onInputBlur,
+}: {
+  item: CartItem;
+  onInputFocus: () => void;
+  onInputBlur: () => void;
+}) {
   const changeQty = useCart((state) => state.changeQty);
   const setQty = useCart((state) => state.setQty);
   const removeItem = useCart((state) => state.removeItem);
@@ -51,6 +59,8 @@ function CartRow({ item }: { item: CartItem }) {
           defaultValue={String(item.qty)}
           keyboardType="number-pad"
           selectTextOnFocus
+          onFocus={onInputFocus}
+          onBlur={onInputBlur}
           onEndEditing={(e) => showError(setQty(item.product._id, parseInt(e.nativeEvent.text, 10) || 1))}
         />
         <TouchableOpacity style={styles.stepButton} onPress={() => showError(changeQty(item.product._id, 1))}>
@@ -69,6 +79,43 @@ export default function CartSheet({ visible, onClose, onCheckout }: Props) {
   const items = useCart((state) => state.items);
   const clearItems = useCart((state) => state.clearItems);
   const totals = useCartTotals();
+  const listRef = useRef<FlatList<CartItem>>(null);
+  const focusedIndexRef = useRef<number | null>(null);
+  const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const scrollFocusedRowIntoView = useCallback((index: number) => {
+    if (index < 0 || index >= items.length) return;
+    if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+    scrollTimerRef.current = setTimeout(() => {
+      scrollTimerRef.current = null;
+      listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true });
+    }, 80);
+  }, [items.length]);
+
+  useEffect(() => {
+    if (!visible) {
+      focusedIndexRef.current = null;
+      return;
+    }
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const sub = Keyboard.addListener(showEvent, () => {
+      if (focusedIndexRef.current !== null) {
+        scrollFocusedRowIntoView(focusedIndexRef.current);
+      }
+    });
+    return () => {
+      sub.remove();
+      if (scrollTimerRef.current) {
+        clearTimeout(scrollTimerRef.current);
+        scrollTimerRef.current = null;
+      }
+    };
+  }, [visible, scrollFocusedRowIntoView]);
+
+  const handleCheckout = () => {
+    Keyboard.dismiss();
+    onCheckout();
+  };
 
   const confirmClearAll = () => {
     dialog.confirm({
@@ -104,7 +151,7 @@ export default function CartSheet({ visible, onClose, onCheckout }: Props) {
           </View>
           <TouchableOpacity
             style={[styles.checkoutButton, items.length === 0 && styles.checkoutDisabled]}
-            onPress={onCheckout}
+            onPress={handleCheckout}
             disabled={items.length === 0}
             activeOpacity={0.85}
           >
@@ -114,9 +161,27 @@ export default function CartSheet({ visible, onClose, onCheckout }: Props) {
       }
     >
       <FlatList
+        ref={listRef}
         data={items}
         keyExtractor={(item) => item.product._id}
-        renderItem={({ item }) => <CartRow item={item} />}
+        renderItem={({ item, index }) => (
+          <CartRow
+            item={item}
+            onInputFocus={() => {
+              focusedIndexRef.current = index;
+              scrollFocusedRowIntoView(index);
+            }}
+            onInputBlur={() => {
+              if (focusedIndexRef.current === index) {
+                focusedIndexRef.current = null;
+              }
+            }}
+          />
+        )}
+        removeClippedSubviews={false}
+        onScrollToIndexFailed={({ averageItemLength, index }) => {
+          listRef.current?.scrollToOffset({ offset: Math.max(0, averageItemLength * index), animated: true });
+        }}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.list}
         ListEmptyComponent={

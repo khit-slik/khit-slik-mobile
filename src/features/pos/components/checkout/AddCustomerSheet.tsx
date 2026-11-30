@@ -1,11 +1,12 @@
-import React, { useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { ActivityIndicator, Keyboard, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 import { createCreditPersona } from '../../../../services/pos/posApi';
 import type { CreditPersona } from '../../../../services/pos/types';
 import { toast } from '../../../../store/toastStore';
 import { useMyanmarLocations } from '../../../preOrder/hooks/useMyanmarLocations';
 import { YANGON_REGION_CODE } from '../../../preOrder/lib/preOrder';
+import { useKeyboardAwareScroll } from '../../hooks/useKeyboardAwareScroll';
 import { colors } from '../../theme';
 import BottomSheet from '../BottomSheet';
 import { OptionPickerList } from '../OptionPickerSheet';
@@ -26,7 +27,23 @@ export default function AddCustomerSheet({ visible, onClose, onCreated, allowLoc
   const [township, setTownship] = useState('');
   const [picker, setPicker] = useState<'region' | 'township' | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+
+  const nameInputRef = useRef<TextInput>(null);
+  const phoneInputRef = useRef<TextInput>(null);
+  const addressInputRef = useRef<TextInput>(null);
+  const { scrollViewRef, scrollViewProps, onFieldFocus, onFieldBlur, onFieldContentSizeChange } =
+    useKeyboardAwareScroll({ enabled: visible && !picker });
+
+  const openPicker = (next: 'region' | 'township') => {
+    Keyboard.dismiss();
+    setPicker(next);
+  };
   const closePicker = () => setPicker(null);
+  const handleClose = () => {
+    Keyboard.dismiss();
+    setPicker(null);
+    onClose();
+  };
 
   const handleSave = async () => {
     if (!name.trim()) {
@@ -41,6 +58,7 @@ export default function AddCustomerSheet({ visible, onClose, onCreated, allowLoc
       toast.error('မြို့နယ် ရွေးပေးပါ');
       return;
     }
+    Keyboard.dismiss();
     setIsSaving(true);
     const res = await createCreditPersona({
       name: name.trim(),
@@ -61,18 +79,19 @@ export default function AddCustomerSheet({ visible, onClose, onCreated, allowLoc
     setAddress('');
     setRegion('');
     setTownship('');
+    setPicker(null);
     onCreated(res.data);
   };
 
   return (
     <BottomSheet
       visible={visible}
-      title={picker === 'region' ? 'တိုင်း/ပြည်နယ်' : picker === 'township' ? 'မြို့နယ်' : 'အကြွေးပေးသူ အသစ်'}
-      onClose={picker ? closePicker : onClose}
+      title={picker === 'region' ? 'တိုင်း/ပြည်နယ်' : picker === 'township' ? 'မြို့နယ်' : 'Customer အသစ်'}
+      onClose={picker ? closePicker : handleClose}
       footer={
         !picker && (
           <View style={styles.footer}>
-            <TouchableOpacity style={styles.cancel} onPress={onClose}>
+            <TouchableOpacity style={styles.cancel} onPress={handleClose}>
               <Text style={styles.cancelText}>မလုပ်တော့ပါ</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.save} onPress={handleSave} disabled={isSaving}>
@@ -99,25 +118,41 @@ export default function AddCustomerSheet({ visible, onClose, onCreated, allowLoc
           onClose={closePicker}
         />
       ) : (
-        <ScrollView contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
+        <ScrollView
+          ref={scrollViewRef}
+          {...scrollViewProps}
+          contentContainerStyle={styles.form}
+          keyboardShouldPersistTaps="handled"
+        >
           <Text style={styles.label}>
             အမည် <Text style={styles.required}>*</Text>
           </Text>
-          <TextInput style={styles.input} value={name} onChangeText={setName} placeholder="အမည်" />
+          <TextInput
+            ref={nameInputRef}
+            style={styles.input}
+            value={name}
+            onChangeText={setName}
+            placeholder="အမည်"
+            onFocus={() => onFieldFocus(nameInputRef.current)}
+            onBlur={() => onFieldBlur(nameInputRef.current)}
+          />
           <Text style={styles.label}>
             ဖုန်း <Text style={styles.required}>*</Text>
           </Text>
           <TextInput
+            ref={phoneInputRef}
             style={styles.input}
             value={phone}
             onChangeText={setPhone}
             placeholder="09xxxxxxxxx"
             keyboardType="phone-pad"
+            onFocus={() => onFieldFocus(phoneInputRef.current)}
+            onBlur={() => onFieldBlur(phoneInputRef.current)}
           />
           {allowLocation && (
             <>
               <Text style={styles.label}>တိုင်း/ပြည်နယ်</Text>
-              <TouchableOpacity style={styles.input} accessibilityRole="button" onPress={() => setPicker('region')}>
+              <TouchableOpacity style={styles.input} accessibilityRole="button" onPress={() => openPicker('region')}>
                 <Text style={region ? styles.value : styles.placeholder}>
                   {region ? regionLabel(region) : 'တိုင်း/ပြည်နယ် ရွေးပါ'}
                 </Text>
@@ -125,7 +160,7 @@ export default function AddCustomerSheet({ visible, onClose, onCreated, allowLoc
               {region === YANGON_REGION_CODE && (
                 <>
                   <Text style={styles.label}>မြို့နယ် <Text style={styles.required}>*</Text></Text>
-                  <TouchableOpacity style={styles.input} accessibilityRole="button" onPress={() => setPicker('township')}>
+                  <TouchableOpacity style={styles.input} accessibilityRole="button" onPress={() => openPicker('township')}>
                     <Text style={township ? styles.value : styles.placeholder}>
                       {township ? townshipLabel(township) : 'မြို့နယ် ရွေးပါ'}
                     </Text>
@@ -136,11 +171,15 @@ export default function AddCustomerSheet({ visible, onClose, onCreated, allowLoc
           )}
           <Text style={styles.label}>လိပ်စာ</Text>
           <TextInput
+            ref={addressInputRef}
             style={[styles.input, styles.multiline]}
             value={address}
             onChangeText={setAddress}
             placeholder="(မထည့်လည်းရ)"
             multiline
+            onFocus={() => onFieldFocus(addressInputRef.current)}
+            onBlur={() => onFieldBlur(addressInputRef.current)}
+            onContentSizeChange={() => onFieldContentSizeChange(addressInputRef.current)}
           />
         </ScrollView>
       )}

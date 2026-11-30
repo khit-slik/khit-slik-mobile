@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, FlatList, Keyboard, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import type { CreditPersona } from '../../../../services/pos/types';
@@ -39,13 +39,19 @@ export default function CustomerPicker({
   );
 
   const choose = (id: string) => {
+    Keyboard.dismiss();
     onSelect(id);
     setQuery('');
     onClose();
   };
 
+  const handleAddNew = () => {
+    Keyboard.dismiss();
+    onAddNew();
+  };
+
   return (
-    <BottomSheet visible={visible} title="အကြွေးပေးသူ ရွေးမယ်" onClose={onClose}>
+    <BottomSheet visible={visible} title="Customer ရွေးမယ်" onClose={onClose}>
       <View style={styles.searchRow}>
         <TextInput
           style={styles.search}
@@ -55,7 +61,7 @@ export default function CustomerPicker({
           placeholderTextColor={colors.textFaint}
           autoCorrect={false}
         />
-        <TouchableOpacity style={styles.addButton} onPress={onAddNew}>
+        <TouchableOpacity style={styles.addButton} onPress={handleAddNew}>
           <Ionicons name="add" size={16} color={colors.primary} />
           <Text style={styles.addText}>အသစ်</Text>
         </TouchableOpacity>
