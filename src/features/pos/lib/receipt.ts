@@ -90,7 +90,7 @@ export const toReceiptData = (
     discountPercent: totals.subtotal > 0 ? (totals.discountAmount / totals.subtotal) * 100 : 0,
     markup: totals.markupAmount,
     ...(sale.tax ? { tax: sale.tax } : {}),
-    serviceCharge: totals.deliveryFee || undefined,
+    deliveryFee: totals.deliveryFee || undefined,
     netTotal: totals.total,
     paidAmount,
     changeAmount: sale.paymentType === 'foc' || isFoc(sale.paymentMethod) ? 0 : getChangeAmount(paidAmount, totals.total),
@@ -115,6 +115,7 @@ export interface WebVoucher {
   change?: number;
   note?: string;
   serviceCharge?: number;
+  deliveryFee?: number;
   tax?: number;
   receiptSequenceNumber?: number;
   cashierName?: string;
@@ -141,6 +142,7 @@ export const fromWebVoucher = (
   const subtotal = voucher.subtotal || 0;
   const discount = voucher.discountAmount || 0;
   const serviceCharge = voucher.serviceCharge || 0;
+  const deliveryFee = voucher.deliveryFee || 0;
   const tax = voucher.tax || 0;
   const netTotal = voucher.total || 0;
   const paidAmount = foc ? 0 : voucher.paidAmount;
@@ -161,8 +163,9 @@ export const fromWebVoucher = (
     discount,
     discountPercent: subtotal > 0 ? (discount / subtotal) * 100 : 0,
     // Orders don't store a markup; it's whatever the total is above subtotal less discount plus charges
-    markup: Math.max(0, netTotal - (subtotal - discount + serviceCharge + tax)),
+    markup: Math.max(0, netTotal - (subtotal - discount + serviceCharge + deliveryFee + tax)),
     serviceCharge,
+    deliveryFee: deliveryFee || undefined,
     tax,
     netTotal,
     paidAmount,

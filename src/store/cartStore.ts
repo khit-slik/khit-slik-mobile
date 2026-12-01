@@ -5,6 +5,7 @@ import { YANGON_REGION_CODE } from '../features/preOrder/lib/preOrder';
 import type { CreditPersona, PosOrder, PosOrderDetail, PosProduct } from '../services/pos/types';
 import {
   getFinalPaidAmount,
+  cashdownPaymentIsPending,
   Totals,
   addItem,
   applyWholesaleTier,
@@ -174,7 +175,7 @@ const totalOf = (
 // Syncs paidAmount to confirmed rules:
 // - COD (Option B): paidAmount = finalAmount
 // - FOC: paidAmount = 0
-// - Cashdown: full payment required when checkout opens or total grows
+// - Cashdown: new and awaiting-transfer sales stay unpaid
 const withSyncedPaidAmount = (state: CartData): CartData => {
   const mode = state.paymentMode ?? resolvePaymentMode(state);
   if (mode === 'foc' || isFoc(state.paymentMethod)) {
@@ -182,6 +183,9 @@ const withSyncedPaidAmount = (state: CartData): CartData => {
   }
   if (mode === 'cod' || isCod(state.paymentMethod)) {
     return { ...state, paidAmount: Math.ceil(totalOf(state)) };
+  }
+  if (mode === 'cashdown' && cashdownPaymentIsPending(state.editingOrder)) {
+    return { ...state, paidAmount: 0 };
   }
   if (mode === 'cashdown' && state.isCheckoutOpen) {
     const total = Math.ceil(totalOf(state));
@@ -223,7 +227,7 @@ export const createCartStore = () => create<CartState>((set, get) => {
         paymentMode: 'cashdown',
         paymentType: 'credit',
         paymentMethod: PAYMENT_METHODS.KBZ_PAY,
-        paidAmount: Math.max(
+        paidAmount: cashdownPaymentIsPending(state.editingOrder) ? 0 : Math.max(
           Math.ceil(totalOf({ ...state, paymentMode: 'cashdown', paymentMethod: PAYMENT_METHODS.KBZ_PAY })),
           state.paidAmount || 0,
         ),
@@ -324,6 +328,7 @@ export const createCartStore = () => create<CartState>((set, get) => {
     },
     setPaidAmount: (amount) => {
       const state = get();
+      if (state.paymentMode === 'cashdown' && cashdownPaymentIsPending(state.editingOrder)) return;
       if (state.paymentMode === 'cod' || state.paymentMode === 'foc' || hasNoUpfrontPayment(state.paymentMethod)) return;
       const value = Number(amount);
       set({ paidAmount: Number.isFinite(value) && value > 0 ? Math.ceil(value) : 0 });
@@ -381,6 +386,7 @@ export const createCartStore = () => create<CartState>((set, get) => {
           paymentMethod: state.paymentMethod,
           paidAmount: state.paidAmount,
           total: totalOf(state),
+          cashdownPaymentPending: cashdownPaymentIsPending(state.editingOrder),
         }),
       });
     },
@@ -400,7 +406,9 @@ export const createCartStore = () => create<CartState>((set, get) => {
         ...(effectiveTax > 0 ? { tax: effectiveTax } : {}),
         paymentType: mode === 'cashdown' ? 'credit' : mode === 'foc' ? 'foc' : 'paid',
         paymentMethod: state.paymentMethod,
-        paidAmount: getFinalPaidAmount(state.paymentMethod, state.paidAmount, totals.total, mode),
+        paidAmount: mode === 'cashdown' && cashdownPaymentIsPending(state.editingOrder)
+          ? 0
+          : getFinalPaidAmount(state.paymentMethod, state.paidAmount, totals.total, mode),
         customer,
         note: state.note,
         orderDate: state.orderDate,

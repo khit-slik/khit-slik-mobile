@@ -73,7 +73,7 @@ export default function AddCustomerSheet({ visible, onClose, onCreated, allowLoc
       toast.error(res.message || 'အကြွေးပေးသူ ထည့်၍ မရပါ');
       return;
     }
-    toast.success('အကြွေးပေးသူ ထည့်ပြီးပါပြီ');
+    toast.success('Customer အသစ် ထည့်ပြီးပါပြီ');
     setName('');
     setPhone('');
     setAddress('');

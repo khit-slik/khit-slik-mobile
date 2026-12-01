@@ -17,6 +17,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import ReportPdfExportSheet from './ReportPdfExportSheet';
 import { printerService } from '../services/printerService';
+import { ReceiptGalleryPermissionError, saveReceiptPng, validateWebReceiptPng } from '../services/saveReceiptPng';
 import {
   cacheReportPdf, clearReportPdf, pruneReportPdfCache, supportsReportPdfExport, validateReportPdf,
   type ReportPdfFile,
@@ -67,6 +68,9 @@ const DEV_LOG_JAVASCRIPT = `
 const INJECTED_JAVASCRIPT = `
   window.isCommercialMobileApp = true;
   (function() {
+    if (window.location.origin === ${JSON.stringify(webAppOrigin)}) {
+      window.khitSlikReceiptImageDownload = 1;
+    }
     if (${supportsReportPdfExport} && window.location.origin === ${JSON.stringify(webAppOrigin)}) {
       window.khitSlikReportPdfExport = 1;
     }
@@ -188,6 +192,7 @@ export default function WebShell() {
   const isFocusedRef = useRef(false);
   // One web voucher print at a time, so a double tap doesn't print twice
   const printingVoucherRef = useRef(false);
+  const savingReceiptImageRef = useRef(false);
   const [canGoBack, setCanGoBack] = useState(false);
   const [hasError, setHasError] = useState(false);
   const reportPdfRequest = useRef<string | null>(null);
@@ -268,6 +273,39 @@ export default function WebShell() {
       if (!message || !message.type) return;
 
       switch (message.type) {
+        case 'SAVE_RECEIPT_IMAGE': {
+          if (!isFocusedRef.current || new URL(event.nativeEvent.url).origin !== webAppOrigin ||
+            typeof message.requestId !== 'string' || message.requestId.length !== 36) break;
+
+          const { requestId } = message;
+          const respond = (status: 'saved' | 'permission' | 'error') => {
+            webViewRef.current?.injectJavaScript(`
+              if (window.location.origin === ${JSON.stringify(webAppOrigin)}) {
+                window.dispatchEvent(new CustomEvent('khit-slik:receipt-image-result', {
+                  detail: ${JSON.stringify({ requestId, status })}
+                }));
+              }
+              true;
+            `);
+          };
+          const image = validateWebReceiptPng(message);
+          if (!image || savingReceiptImageRef.current) {
+            respond('error');
+            break;
+          }
+
+          savingReceiptImageRef.current = true;
+          try {
+            await saveReceiptPng(image.base64, image.filename);
+            respond('saved');
+          } catch (error) {
+            respond(error instanceof ReceiptGalleryPermissionError ? 'permission' : 'error');
+          } finally {
+            savingReceiptImageRef.current = false;
+          }
+          break;
+        }
+
         case 'EXPORT_REPORT_PDF': {
           if (!supportsReportPdfExport || !isFocusedRef.current ||
             !webAppOrigin || new URL(event.nativeEvent.url).origin !== webAppOrigin) break;

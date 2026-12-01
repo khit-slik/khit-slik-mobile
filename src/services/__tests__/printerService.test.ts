@@ -1,6 +1,7 @@
 import { BluetoothEscposPrinter } from 'react-native-bluetooth-escpos-printer';
 import RNFS from 'react-native-fs';
 
+import { fromWebVoucher } from '../../features/pos/lib/receipt';
 import { usePrinterStore } from '../../store/printerStore';
 import { printerService } from '../printerService';
 import type { ReceiptData } from '../receiptCaptureService';
@@ -109,5 +110,21 @@ describe('printerService payment details toggle & header', () => {
     );
     const offSeparators = offTextCalls.filter((t: string) => t.startsWith('---')).length;
     expect(offSeparators).toBe(onSeparators - 1);
+  });
+
+  it('prints an order detail delivery fee separately from markup', async () => {
+    const receipt = fromWebVoucher({
+      invoiceNumber: 'INV/2026/0043',
+      date: '01/12/2026 06:59',
+      items: [{ name: 'Trial Kit', qty: 1, price: 20000 }],
+      subtotal: 20000,
+      deliveryFee: 2000,
+      total: 22000,
+    });
+    await printerService.printTextReceipt(receipt, 58);
+    const columns = (BluetoothEscposPrinter.printColumn as jest.Mock).mock.calls.map((call) => call[2]);
+    expect(columns).toContainEqual(['Delivery fee:', '+2,000']);
+    expect(columns).toContainEqual(['TOTAL:', '22,000']);
+    expect(columns.some((row: string[]) => row[0] === 'Mark Up:')).toBe(false);
   });
 });

@@ -8,6 +8,7 @@ import {
   PaymentMode,
   PaymentType,
   resolveOrderCategory,
+  resolvePaymentMode,
 } from './checkout';
 import { fromApiPaymentMethod, isCod, PAYMENT_METHODS, PaymentMethod } from './paymentMethods';
 import { CartItem, getSafeQty, getUnitPrice, PriceMode } from './pricing';
@@ -202,6 +203,9 @@ export const orderToDraft = (
 // Same fields as a new sale, plus each line's price
 export const buildUpdateOrderPayload = (input: CheckoutInput): UpdateOrderRequest => ({
   ...buildCreateOrderPayload(input),
+  ...(resolvePaymentMode(input) === 'cashdown' && !input.cashdownPaymentPending
+    ? { paidAmount: input.paidAmount }
+    : {}),
   ...(input.inheritedTax && input.inheritedTax > 0 ? { tax: input.inheritedTax } : {}),
   ordersProducts: input.items.map((item) => ({
     inventoryId: item.product._id,

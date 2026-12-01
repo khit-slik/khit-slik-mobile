@@ -15,8 +15,8 @@ import Animated, {
 
 import { useSplashStore } from '../store/splashStore';
 
-// Same blue and image as the native splash (app.json), so the hand-over isn't visible
-const BACKGROUND = '#1F1FB8';
+// Match the native splash background in app.json during the transition.
+const BACKGROUND = '#071E40';
 // Android 12+ draws the splash icon in a 240dp box
 const LOGO_SIZE = 240;
 // Shown at least this long, so a fast load doesn't flash the animation

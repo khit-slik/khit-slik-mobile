@@ -26,6 +26,7 @@ import { useKeyboardAwareScroll } from '../../hooks/useKeyboardAwareScroll';
 import { useCreditPersonas } from '../../hooks/usePosData';
 import {
   CHECKOUT_ERROR_MESSAGES,
+  cashdownPaymentIsPending,
   CheckoutInput,
   getChangeAmount,
   hasNoUpfrontPayment,
@@ -140,7 +141,8 @@ export default function CheckoutForm({ title, submitLabel, onSubmit, onClose: cl
   const codRegionConflict = cod && isNonYangonRegion;
   const paymentFormLocked = isOrderPaymentFormLocked(cart.editingOrder);
   const kpayModeLocked = isCashdownKpayModeLocked(cart.editingOrder);
-  const noUpfrontPayment = cod || foc || hasNoUpfrontPayment(cart.paymentMethod);
+  const cashdownPaymentPending = cashdown && cashdownPaymentIsPending(cart.editingOrder);
+  const noUpfrontPayment = cod || foc || cashdownPaymentPending || hasNoUpfrontPayment(cart.paymentMethod);
   const selectedCustomer = personas.find((p) => p._id === cart.creditPersonId) ?? null;
 
   const input: CheckoutInput = {
@@ -151,6 +153,7 @@ export default function CheckoutForm({ title, submitLabel, onSubmit, onClose: cl
     paymentType: cashdown ? 'credit' : foc ? 'foc' : 'paid',
     paymentMethod: cod ? PAYMENT_METHODS.COD : foc ? PAYMENT_METHODS.FOC : PAYMENT_METHODS.KBZ_PAY,
     paidAmount: cart.paidAmount,
+    cashdownPaymentPending,
     creditPersonId: cart.creditPersonId,
     deliveryRegion: cart.deliveryRegion,
     deliveryTownship: cart.deliveryTownship,
@@ -398,11 +401,14 @@ export default function CheckoutForm({ title, submitLabel, onSubmit, onClose: cl
               </Section>
             )}
 
-            <Section label={cod ? "COD ငွေပမာဏ (ကျသင့်ငွေအပြည့်)" : "ပေးချေမှု ပမာဏ"}>
+            <Section
+              label={cod ? "COD ငွေပမာဏ (ကျသင့်ငွေအပြည့်)" : "ပေးချေမှု ပမာဏ"}
+              note={cashdownPaymentPending ? 'ငွေလွှဲပြီးရင် Order Detail မှာ မှတ်တမ်းတင်ပါ။' : undefined}
+            >
               <TextInput
                 ref={paidAmountInputRef}
                 style={[styles.input, styles.paidInput, (noUpfrontPayment || !activeMode) && styles.inputDisabled]}
-                value={cod ? String(Math.ceil(totals.total)) : foc ? '0' : cart.paidAmount ? String(cart.paidAmount) : ''}
+                value={cod ? String(Math.ceil(totals.total)) : foc || cashdownPaymentPending ? '0' : cart.paidAmount ? String(cart.paidAmount) : ''}
                 onChangeText={(text) => cart.setPaidAmount(digitsOnly(text))}
                 editable={!noUpfrontPayment && !!activeMode}
                 placeholder={`ပမာဏ ရိုက်ထည့်ပါ (${formatMMK(totals.total)})`}
@@ -444,7 +450,7 @@ export default function CheckoutForm({ title, submitLabel, onSubmit, onClose: cl
                 <SummaryRow label="ပို့ခ" value={`+ ${formatMMK(totals.deliveryFee)}`} />
               )}
               <SummaryRow label="ကျသင့်ငွေ" value={formatMMK(totals.total)} strong />
-              {cashdown && cart.paidAmount > totals.total && (
+              {cashdown && !cashdownPaymentPending && cart.paidAmount > totals.total && (
                 <SummaryRow label="ပြန်အမ်းငွေ" value={formatMMK(getChangeAmount(cart.paidAmount, totals.total))} />
               )}
             </View>

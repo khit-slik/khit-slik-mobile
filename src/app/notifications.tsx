@@ -298,9 +298,6 @@ export default function NotificationScreen() {
               <View style={styles.colCategory}>
                 <Text style={styles.th}>အမျိုးအစား</Text>
               </View>
-              <View style={styles.colCost}>
-                <Text style={[styles.th, styles.alignRight]}>ဝယ်ဈေး</Text>
-              </View>
               <View style={styles.colPrice}>
                 <Text style={[styles.th, styles.alignRight]}>ရောင်းဈေး</Text>
               </View>
@@ -342,11 +339,6 @@ export default function NotificationScreen() {
                       <Text style={styles.tdCategory} numberOfLines={2}>
                         {item.categoryName || '-'}
                       </Text>
-                    </View>
-
-                    <View style={styles.colCost}>
-                      <Text style={styles.tdCost}>{item.buyingPrice.toLocaleString('en-US')}</Text>
-                      <Text style={styles.tdMmkUnit}>MMK</Text>
                     </View>
 
                     <View style={styles.colPrice}>

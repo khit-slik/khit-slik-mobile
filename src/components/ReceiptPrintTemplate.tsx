@@ -184,6 +184,7 @@ export default function ReceiptPrintTemplate({ receipt, paperWidth }: Props) {
         {!!receipt.serviceCharge &&
           receipt.serviceCharge > 0 &&
           summaryRow('ဝန်ဆောင်ခ', amount(receipt.serviceCharge))}
+        {!!receipt.deliveryFee && receipt.deliveryFee > 0 && summaryRow('ပို့ခ', `+${amount(receipt.deliveryFee)}`)}
         {!!receipt.tax && receipt.tax > 0 && summaryRow('အခွန်', amount(receipt.tax))}
       </View>
 

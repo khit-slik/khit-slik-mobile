@@ -19,6 +19,7 @@ export interface ReceiptData {
   discountPercent?: number;
   markup?: number;
   serviceCharge?: number;
+  deliveryFee?: number;
   tax?: number;
   netTotal: number;
   paidAmount?: number;

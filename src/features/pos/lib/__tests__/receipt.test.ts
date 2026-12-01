@@ -120,6 +120,16 @@ describe('toReceiptData', () => {
     expect(markedUp).toMatchObject({ markup: 300, netTotal: 5466 });
   });
 
+  it('carries delivery fees separately on a native sale', () => {
+    const original = sale();
+    const totals = computeTotals({
+      items: original.items, priceMode: 'normal', discountPercent: 0, deliveryFee: 2000,
+    });
+    expect(toReceiptData(sale({ totals }))).toMatchObject({
+      subtotal: 5166, deliveryFee: 2000, markup: 0, netTotal: 7166,
+    });
+  });
+
   it('FOC sales show no payment or change and zero due even with nonzero item value', () => {
     const receipt = toReceiptData(sale({ paymentType: 'foc', paymentMethod: PAYMENT_METHODS.FOC, paidAmount: 0 }));
     expect(receipt).toMatchObject({ paymentType: 'အခမဲ့ (FOC)', paidAmount: 0, changeAmount: 0, dueAmount: 0 });
@@ -274,5 +284,18 @@ describe('fromWebVoucher', () => {
 
   it('reads a total above the adjusted subtotal as a markup', () => {
     expect(fromWebVoucher({ ...voucher, discountAmount: 0, total: 3200 }).markup).toBe(200);
+  });
+
+  it('prints the order detail delivery fee without counting it as markup', () => {
+    expect(fromWebVoucher({
+      ...voucher, subtotal: 20000, discountAmount: 0, total: 22000, deliveryFee: 2000,
+    })).toMatchObject({ subtotal: 20000, deliveryFee: 2000, markup: 0, netTotal: 22000 });
+  });
+
+  it('keeps genuine markup and service charges separate from delivery fees', () => {
+    expect(fromWebVoucher({
+      ...voucher, subtotal: 20000, discountAmount: 0, total: 22800,
+      deliveryFee: 2000, serviceCharge: 300, tax: 200,
+    })).toMatchObject({ deliveryFee: 2000, serviceCharge: 300, tax: 200, markup: 300, netTotal: 22800 });
   });
 });

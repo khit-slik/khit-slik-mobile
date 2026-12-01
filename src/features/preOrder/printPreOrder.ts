@@ -23,8 +23,7 @@ export const printPreOrder = async (saved: SavedPreOrder) => {
     })),
     subtotal: totals.subtotal,
     discountAmount: totals.discountAmount,
-    // The delivery fee is part of the total; it prints like a service charge
-    serviceCharge: totals.deliveryFee,
+    deliveryFee: totals.deliveryFee,
     total: totals.total,
     paidAmount: totals.paid,
     change: 0,

@@ -80,10 +80,10 @@ describe('checkout delivery', () => {
     });
 
     store().selectPaymentMode('cashdown');
-    expect(store()).toMatchObject({ paymentMode: 'cashdown', paymentMethod: PAYMENT_METHODS.KBZ_PAY, paymentType: 'credit', paidAmount: 3500 });
+    expect(store()).toMatchObject({ paymentMode: 'cashdown', paymentMethod: PAYMENT_METHODS.KBZ_PAY, paymentType: 'credit', paidAmount: 0 });
 
     store().setCustomer({ _id: 'mandalay-customer', region: 'mandalay' });
-    expect(store()).toMatchObject({ paymentMode: 'cashdown', paymentMethod: PAYMENT_METHODS.KBZ_PAY, paymentType: 'credit', paidAmount: 3500 });
+    expect(store()).toMatchObject({ paymentMode: 'cashdown', paymentMethod: PAYMENT_METHODS.KBZ_PAY, paymentType: 'credit', paidAmount: 0 });
 
     // Empty-region customer does not assume Yangon or Mandalay
     store().setCustomer({ _id: 'empty-customer', region: '' });
@@ -116,14 +116,14 @@ describe('checkout delivery', () => {
     expect(store()).toMatchObject({ deliveryRegion: 'mandalay', deliveryTownship: '' });
   });
 
-  it('updates the paid total and resets delivery after a new sale', () => {
+  it('adds delivery to the total and resets delivery after a new unpaid sale', () => {
     fillCart();
     store().setCustomer({ _id: 'cp1', region: 'yangon', township: 'ygn-hlaing' });
     store().openCheckout();
     store().setDeliveryRegion('mandalay');
     store().selectPaymentMode('cashdown');
     store().setDeliveryFee(500);
-    expect(store().paidAmount).toBe(3500);
+    expect(store().paidAmount).toBe(0);
 
     const sale = store().completeSale({ _id: 'o1', orderNumber: 'INV/0001' }, null);
     expect(sale.totals).toMatchObject({ subtotal: 3000, deliveryFee: 500, total: 3500 });
@@ -145,14 +145,14 @@ describe('price mode', () => {
 });
 
 describe('paid amount', () => {
-  it('opening checkout prefills the total for COD and Cashdown', () => {
+  it('opening checkout prefills the total for COD', () => {
     fillCart();
     store().selectPaymentMode('cod');
     store().openCheckout();
     expect(store().paidAmount).toBe(3000);
   });
 
-  it('follows the total while checkout is open for COD and Cashdown', () => {
+  it('follows the total while checkout is open for COD', () => {
     fillCart();
     store().selectPaymentMode('cod');
     store().openCheckout();
@@ -161,32 +161,24 @@ describe('paid amount', () => {
     expect(store().paidAmount).toBe(2700);
   });
 
-  it('keeps Cashdown paidAmount >= total when opening checkout', () => {
+  it('keeps a new Cashdown order unpaid during checkout', () => {
     fillCart();
     store().selectPaymentMode('cashdown');
     store().openCheckout();
-    expect(store().paidAmount).toBe(3000);
+    expect(store().paidAmount).toBe(0);
     store().setPaidAmount(3500);
-    expect(store().paidAmount).toBe(3500);
-  });
-
-  it('rounds up and never goes negative', () => {
-    store().selectPaymentMode('cashdown');
-    store().setPaidAmount(1200.2);
-    expect(store().paidAmount).toBe(1201);
-    store().setPaidAmount(-5);
     expect(store().paidAmount).toBe(0);
   });
 });
 
 describe('payment options', () => {
-  it('Cashdown starts full total and uses KBZPay', () => {
+  it('Cashdown starts unpaid and uses KBZPay', () => {
     fillCart();
     store().openCheckout();
     store().selectPaymentMode('cashdown');
     expect(store().paymentType).toBe('credit');
     expect(store().paymentMethod).toBe(PAYMENT_METHODS.KBZ_PAY);
-    expect(store().paidAmount).toBe(3000);
+    expect(store().paidAmount).toBe(0);
   });
 
   it('FOC clears pricing and locks method and price mode', () => {
@@ -232,6 +224,24 @@ describe('payment mode when editing an order', () => {
     paidAmount: 3500,
   };
 
+  it('keeps an awaiting-transfer edit unpaid and preserves paid amount entry for transferred Cashdown', () => {
+    const products = new Map([[oil._id, oil]]);
+    store().startEdit(orderToDraft({
+      ...savedOrder, paidAmount: 0, workflowStatus: 'transfer_pending',
+    }, products).draft);
+    store().openCheckout();
+    store().setDeliveryFee(800);
+    store().setPaidAmount(3800);
+    expect(store().paidAmount).toBe(0);
+
+    store().startEdit(orderToDraft({ ...savedOrder, workflowStatus: 'finance_pending' }, products).draft);
+    store().openCheckout();
+    store().setPaidAmount(3600.2);
+    expect(store().paidAmount).toBe(3601);
+    store().setPaidAmount(-5);
+    expect(store().paidAmount).toBe(0);
+  });
+
   it('blocks Finance-pending Cashdown mode switching while allowing COD in packing to switch or edit delivery fee and locking Cashdown in packing', () => {
     store().startEdit(orderToDraft({ ...savedOrder, workflowStatus: 'finance_pending' }, new Map([[oil._id, oil]])).draft);
     store().openCheckout();
@@ -276,7 +286,6 @@ describe('completeSale', () => {
     fillCart();
     store().selectPaymentMode('cashdown');
     store().openCheckout();
-    store().setPaidAmount(5000);
     const order = { _id: 'o1', orderNumber: 'INV/0001' };
     const before = store().saleCount;
 
@@ -286,7 +295,7 @@ describe('completeSale', () => {
       order,
       paymentType: 'credit',
       paymentMethod: PAYMENT_METHODS.KBZ_PAY,
-      paidAmount: 5000,
+      paidAmount: 0,
       customer: null,
     });
     expect(sale.items).toHaveLength(1);

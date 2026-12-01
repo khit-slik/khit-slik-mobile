@@ -383,6 +383,7 @@ export const printerService = {
     }
     if (receipt.markup) await totalRow('Mark Up:', `+${amount(receipt.markup)}`);
     if (receipt.serviceCharge) await totalRow('Service charge:', amount(receipt.serviceCharge));
+    if (receipt.deliveryFee) await totalRow('Delivery fee:', `+${amount(receipt.deliveryFee)}`);
     if (receipt.tax) await totalRow('Tax:', amount(receipt.tax));
     await line(separator.trimEnd());
     await totalRow('TOTAL:', amount(receipt.netTotal));

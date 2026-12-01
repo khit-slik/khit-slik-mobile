@@ -1,10 +1,13 @@
-import type { CreateOrderRequest } from '../../../services/pos/types';
+import type { CreateOrderRequest, PosOrderDetail } from '../../../services/pos/types';
 import { YANGON_REGION_CODE } from '../../preOrder/lib/preOrder';
 import type { CartItem, Totals } from './pricing';
 import { isCod, PAYMENT_METHODS, PaymentMethod, toApiPaymentMethod } from './paymentMethods';
 
 export type PaymentType = 'paid' | 'credit' | 'foc';
 export type PaymentMode = 'cod' | 'cashdown' | 'foc';
+
+export const cashdownPaymentIsPending = (order?: Pick<PosOrderDetail, 'workflowStatus'> | null): boolean =>
+  !order || order.workflowStatus === 'transfer_pending';
 
 export type CheckoutError =
   | 'EMPTY_CART'
@@ -23,6 +26,7 @@ export interface CheckoutInput {
   paymentType: PaymentType;
   paymentMethod: PaymentMethod;
   paidAmount: number;
+  cashdownPaymentPending?: boolean;
   creditPersonId: string;
   deliveryRegion: string;
   deliveryTownship: string;
@@ -84,20 +88,23 @@ export const getInitialPaidAmount = ({
   paymentMethod,
   paidAmount,
   total,
+  cashdownPaymentPending = false,
 }: {
   paymentMode?: PaymentMode | null;
   paymentType: PaymentType;
   paymentMethod: PaymentMethod;
   paidAmount: number;
   total: number;
+  cashdownPaymentPending?: boolean;
 }) => {
   const mode = resolvePaymentMode({ paymentMode, paymentMethod, paymentType });
   if (mode === 'foc' || isFoc(paymentMethod)) return 0;
   if (mode === 'cod' || isCod(paymentMethod)) return Math.ceil(total);
+  if (mode === 'cashdown' && cashdownPaymentPending) return 0;
   return Math.max(Math.ceil(total), paidAmount || 0);
 };
 
-// Checks customer-first, payment mode, region compatibility, and full Cashdown payment
+// A Cashdown edit after transfer still requires the recorded payment to cover the total.
 export const validateCheckout = ({
   items,
   totals,
@@ -105,6 +112,7 @@ export const validateCheckout = ({
   paymentType,
   paymentMethod,
   paidAmount,
+  cashdownPaymentPending = false,
   creditPersonId,
   deliveryRegion,
 }: CheckoutInput): CheckoutError | null => {
@@ -122,7 +130,7 @@ export const validateCheckout = ({
     return 'COD_REGION_INVALID';
   }
 
-  if (mode === 'cashdown') {
+  if (mode === 'cashdown' && !cashdownPaymentPending) {
     if (paidAmount < totals.total) return 'CASHDOWN_FULL_PAYMENT_REQUIRED';
   }
 
@@ -148,7 +156,7 @@ export const buildCreateOrderPayload = (input: CheckoutInput): CreateOrderReques
     deliveryRegion: input.deliveryRegion || null,
     deliveryTownship: input.deliveryRegion === YANGON_REGION_CODE ? input.deliveryTownship || null : null,
     deliveryFee: totals.deliveryFee,
-    paidAmount: getFinalPaidAmount(resolvedMethod, paidAmount, totals.total, mode),
+    paidAmount: mode === 'cashdown' ? 0 : getFinalPaidAmount(resolvedMethod, paidAmount, totals.total, mode),
     paymentType: apiPaymentType,
     note,
     paymentMethod: toApiPaymentMethod(resolvedMethod),

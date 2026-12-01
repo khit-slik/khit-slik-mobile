@@ -51,13 +51,14 @@ describe('validateCheckout', () => {
     expect(validateCheckout(input({ paymentMode: 'cod', deliveryRegion: 'mandalay' }))).toBe('COD_REGION_INVALID');
   });
 
-  it('Cashdown requires full payment including delivery fee', () => {
+  it('allows new Cashdown without payment and checks the full amount for transferred orders', () => {
     const cashdown = {
       paymentMode: 'cashdown' as const,
       paymentType: 'credit' as const,
       paymentMethod: PAYMENT_METHODS.KBZ_PAY,
       deliveryRegion: 'mandalay',
     };
+    expect(validateCheckout(input({ ...cashdown, cashdownPaymentPending: true, paidAmount: 0 }))).toBeNull();
     expect(validateCheckout(input({ ...cashdown, paidAmount: 2999 }))).toBe('CASHDOWN_FULL_PAYMENT_REQUIRED');
     expect(validateCheckout(input({ ...cashdown, paidAmount: 3000 }))).toBeNull();
     expect(validateCheckout(input({ ...cashdown, paidAmount: 3500 }))).toBeNull();
@@ -93,7 +94,7 @@ describe('paid amounts', () => {
 });
 
 describe('buildCreateOrderPayload', () => {
-  it('builds the POST /order body for Cashdown (KPay + credit category)', () => {
+  it('builds the POST /order body for unpaid Cashdown', () => {
     expect(
       buildCreateOrderPayload(
         input({
@@ -112,7 +113,7 @@ describe('buildCreateOrderPayload', () => {
       deliveryRegion: null,
       deliveryTownship: null,
       deliveryFee: 0,
-      paidAmount: 3000,
+      paidAmount: 0,
       paymentType: 'credit',
       note: 'urgent',
       paymentMethod: 'kpay',
@@ -152,13 +153,13 @@ describe('buildCreateOrderPayload', () => {
       paymentMode: 'cashdown',
       paymentMethod: PAYMENT_METHODS.KBZ_PAY,
       paymentType: 'credit',
-      paidAmount: 3200,
+      paidAmount: 0,
+      cashdownPaymentPending: true,
       deliveryRegion: 'mandalay',
       deliveryTownship: 'ygn-hlaing',
     });
 
     expect(validateCheckout(checkout)).toBeNull();
-    expect(validateCheckout({ ...checkout, paidAmount: 2700 })).toBe('CASHDOWN_FULL_PAYMENT_REQUIRED');
     expect(buildCreateOrderPayload(checkout)).toMatchObject({
       subTotal: 3000,
       discount: 300,
@@ -166,7 +167,7 @@ describe('buildCreateOrderPayload', () => {
       deliveryTownship: null,
       deliveryFee: 500,
       finalAmount: 3200,
-      paidAmount: 3200,
+      paidAmount: 0,
     });
   });
 
