@@ -1,7 +1,7 @@
 // Override with EXPO_PUBLIC_WEB_APP_URL while developing, so the WebView and the native POS
 // screens log in to and read from the same backend (a token from one backend is rejected by another).
 export const WEB_APP_URL = (
-  process.env.EXPO_PUBLIC_WEB_APP_URL || 'https://khit-slik-frontend.pages.dev'
+  process.env.EXPO_PUBLIC_WEB_APP_URL || 'https://khitslik.autoshopmm.com/'
 ).replace(/\/+$/, '');
 
 // Override per build with EXPO_PUBLIC_API_BASE_URL (e.g. a local backend while developing).

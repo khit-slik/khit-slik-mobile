@@ -10,7 +10,7 @@ import {
   THERMAL_TRANSFER_KPAY_LINES,
 } from '../features/pos/lib/thermalReceiptNotice';
 import { usePrinterStore, BluetoothDevice, PrintMode } from '../store/printerStore';
-import { receiptCaptureService, ReceiptData } from './receiptCaptureService';
+import { formatReceiptSequence, receiptCaptureService, type ReceiptData } from './receiptCaptureService';
 
 const CONFIG_FILE_PATH = `${RNFS.DocumentDirectoryPath}/printer_config.json`;
 
@@ -403,8 +403,17 @@ export const printerService = {
     await line('='.repeat(is80mm ? 46 : 32));
 
     await BluetoothEscposPrinter.printerAlign(ALIGN.CENTER);
-    if (receipt.sequenceNumber != null) await line(`#${String(receipt.sequenceNumber).padStart(4, '0')}`);
+    const sequenceLabel = formatReceiptSequence(receipt);
+    if (sequenceLabel) await line(sequenceLabel);
     if (receipt.cashierName) await line(`Printed by: ${receipt.cashierName}`);
+    if (receipt.showOrderSignatures) {
+      const signatureWidth = is80mm ? 23 : 16;
+      const signatureWidths = [signatureWidth, signatureWidth];
+      const signatureAligns = [ALIGN.CENTER, ALIGN.CENTER];
+      await BluetoothEscposPrinter.printAndFeed(120);
+      await BluetoothEscposPrinter.printColumn(signatureWidths, signatureAligns, ['____________', '____________'], {});
+      await BluetoothEscposPrinter.printColumn(signatureWidths, signatureAligns, ['Opened by', 'Packed by'], {});
+    }
     await BluetoothEscposPrinter.printAndFeed(150);
     try {
       // ESC/POS cut (GS V 66 0); printers without a cutter ignore it
@@ -431,6 +440,8 @@ export const printerService = {
       paidAmount: 75000,
       dueAmount: 0,
       changeAmount: 0,
+      receiptOrderSequence: 1,
+      showOrderSignatures: true,
       footerMessage: 'စမ်းသပ်ပုံနှိပ်ခြင်း အောင်မြင်ပါသည်။\nTest Print Succeeded!',
       ...overrides,
     };

@@ -85,6 +85,7 @@ export interface CreateOrderRequest {
 export interface PosOrder {
   _id: string;
   orderNumber: string;
+  receiptOrderSequence?: number;
   [key: string]: unknown;
 }
 
@@ -145,6 +146,7 @@ export interface CreditPersona {
   _id: string;
   name: string;
   phone: string;
+  phones?: string[];
   address?: string;
   // The customer's saved region and Yangon township codes
   region?: string | null;

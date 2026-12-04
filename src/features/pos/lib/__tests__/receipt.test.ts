@@ -28,7 +28,7 @@ const sale = (overrides: Partial<CompletedSale> = {}): CompletedSale => {
     { product: filter, qty: 2 },
   ];
   return {
-    order: { _id: 'o1', orderNumber: 'INV/2026/0042' },
+    order: { _id: 'o1', orderNumber: 'ORD-2026-10-23-000042', receiptOrderSequence: 1 },
     items,
     // 5 x 900 + 2 x 333 = 5166
     totals: computeTotals({ items, priceMode: 'normal', discountPercent: 0 }),
@@ -57,7 +57,7 @@ const settings: ShopSettings = {
 describe('toReceiptData', () => {
   it('maps a paid sale with wholesale prices per line', () => {
     expect(toReceiptData(sale(), { cashierName: 'Ko Aung' })).toEqual({
-      invoiceNo: 'INV/2026/0042',
+      invoiceNo: 'ORD-2026-10-23-000042',
       date: '23/10/2026 09:05',
       customerName: undefined,
       paymentType: 'ငွေသား',
@@ -74,8 +74,16 @@ describe('toReceiptData', () => {
       changeAmount: 834,
       dueAmount: 0,
       cashierName: 'Ko Aung',
-      sequenceNumber: 42,
+      receiptOrderSequence: 1,
+      showOrderSignatures: true,
     });
+  });
+
+  it('leaves the order sequence blank for existing sales while showing signature spaces', () => {
+    const receipt = toReceiptData(sale({ order: { _id: 'older', orderNumber: 'ORD-2026-10-21-000088' } }));
+    expect(receipt.receiptOrderSequence).toBeUndefined();
+    expect(receipt.sequenceNumber).toBeUndefined();
+    expect(receipt.showOrderSignatures).toBe(true);
   });
 
   it('shows what is still owed on credit sales', () => {
@@ -230,7 +238,7 @@ describe('formatting', () => {
 
 describe('fromWebVoucher', () => {
   const voucher = {
-    invoiceNumber: 'INV/2026/0077',
+    invoiceNumber: 'ORD-2026-10-24-000077',
     date: new Date(2026, 9, 24, 15, 30).toISOString(),
     items: [{ name: 'Brake Pad', code: 'BP-1', qty: 2, price: 1500 }],
     subtotal: 3000,
@@ -243,6 +251,7 @@ describe('fromWebVoucher', () => {
     serviceCharge: 0,
     tax: 0,
     receiptSequenceNumber: 9999,
+    receiptOrderSequence: 10000,
     cashierName: 'Ma Hla',
     customerName: 'U Ba',
     customerPhone: '09-5',
@@ -250,7 +259,7 @@ describe('fromWebVoucher', () => {
 
   it('lays out a web credit voucher like a native receipt', () => {
     expect(fromWebVoucher(voucher, { paymentType: 'credit', paymentMethod: 'kpay' })).toMatchObject({
-      invoiceNo: 'INV/2026/0077',
+      invoiceNo: 'ORD-2026-10-24-000077',
       date: '24/10/2026 15:30',
       paymentType: 'Cashdown (KBZPay)',
       items: [{ name: 'Brake Pad', code: 'BP-1', quantity: 2, price: 1500, subTotal: 3000 }],
@@ -262,10 +271,25 @@ describe('fromWebVoucher', () => {
       changeAmount: 0,
       dueAmount: 1700,
       note: 'call first',
-      sequenceNumber: 77,
+      receiptOrderSequence: 10000,
+      showOrderSignatures: true,
       cashierName: 'Ma Hla',
       customerName: 'U Ba',
     });
+  });
+
+  it('does not use the old web-generated footer number for an unnumbered regular order', () => {
+    const receipt = fromWebVoucher({ ...voucher, receiptOrderSequence: undefined });
+    expect(receipt.receiptOrderSequence).toBeUndefined();
+    expect(receipt.sequenceNumber).toBeUndefined();
+    expect(receipt.showOrderSignatures).toBe(true);
+  });
+
+  it('keeps the legacy footer format for a pre-order voucher', () => {
+    const receipt = fromWebVoucher({ ...voucher, invoiceNumber: 'INV/2026/0077', isRegularOrder: false });
+    expect(receipt.sequenceNumber).toBe(77);
+    expect(receipt.receiptOrderSequence).toBeUndefined();
+    expect(receipt.showOrderSignatures).toBe(false);
   });
 
   it('labels paid and FOC vouchers from the API payment method', () => {

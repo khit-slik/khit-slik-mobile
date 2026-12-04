@@ -45,7 +45,7 @@ export const formatReceiptDate = (iso: string) => {
   return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
 
-// The last part of the order number (INV/2026/0042 -> 42), printed large at the bottom like the web receipt
+// Used by pre-order vouchers with the previous footer format.
 export const getSequenceNumber = (orderNumber: string | undefined) => {
   const value = parseInt(orderNumber?.split('/').pop() || '', 10);
   return Number.isFinite(value) && value > 0 ? value : undefined;
@@ -65,7 +65,7 @@ export const toReceiptData = (
   sale: CompletedSale,
   { branding = {}, cashierName }: { branding?: ReceiptBranding; cashierName?: string } = {},
 ): ReceiptData => {
-  const { order, items, totals, paymentType, paidAmount, customer, note, completedAt } = sale;
+  const { order, items, totals, paidAmount, customer, note, completedAt } = sale;
 
   return {
     invoiceNo: order.orderNumber || order._id,
@@ -97,7 +97,8 @@ export const toReceiptData = (
     dueAmount: sale.paymentType === 'foc' || isFoc(sale.paymentMethod) ? 0 : Math.max(0, totals.total - paidAmount),
     cashierName: cashierName || undefined,
     note: note.trim() || undefined,
-    sequenceNumber: getSequenceNumber(order.orderNumber),
+    receiptOrderSequence: order.receiptOrderSequence,
+    showOrderSignatures: true,
     ...branding,
   };
 };
@@ -118,6 +119,8 @@ export interface WebVoucher {
   deliveryFee?: number;
   tax?: number;
   receiptSequenceNumber?: number;
+  receiptOrderSequence?: number;
+  isRegularOrder?: boolean;
   cashierName?: string;
   customerName?: string;
   customerPhone?: string;
@@ -147,6 +150,7 @@ export const fromWebVoucher = (
   const netTotal = voucher.total || 0;
   const paidAmount = foc ? 0 : voucher.paidAmount;
   const date = new Date(voucher.date);
+  const showOrderSignatures = voucher.isRegularOrder !== false;
 
   return {
     invoiceNo: voucher.invoiceNumber,
@@ -173,7 +177,9 @@ export const fromWebVoucher = (
     dueAmount: !foc && (type === 'credit' || isCod(method)) ? Math.max(0, netTotal - (paidAmount || 0)) : 0,
     cashierName: voucher.cashierName || cashierName || undefined,
     note: voucher.note?.trim() || undefined,
-    sequenceNumber: getSequenceNumber(voucher.invoiceNumber) ?? voucher.receiptSequenceNumber,
+    receiptOrderSequence: showOrderSignatures ? voucher.receiptOrderSequence : undefined,
+    showOrderSignatures,
+    sequenceNumber: showOrderSignatures ? undefined : getSequenceNumber(voucher.invoiceNumber) ?? voucher.receiptSequenceNumber,
     ...branding,
   };
 };

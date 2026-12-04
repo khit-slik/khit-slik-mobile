@@ -14,6 +14,7 @@ export const printPreOrder = async (saved: SavedPreOrder) => {
 
   const voucher: WebVoucher = {
     invoiceNumber: order.orderNumber || order._id,
+    isRegularOrder: false,
     date: order.createdAt || saved.savedAt,
     items: items.map((item) => ({
       name: item.product.productName,

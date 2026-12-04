@@ -27,7 +27,9 @@ export interface ReceiptData {
   changeAmount?: number;
   cashierName?: string;
   note?: string;
-  // The big number at the bottom: the order number's last part, as on the web receipt
+  receiptOrderSequence?: number;
+  showOrderSignatures?: boolean;
+  // The previous footer number on pre-order receipts.
   sequenceNumber?: number;
   logoUrl?: string;
   shopName?: string;
@@ -36,6 +38,12 @@ export interface ReceiptData {
   footerMessage?: string;
   showPaymentDetails?: boolean;
 }
+
+export const formatReceiptSequence = ({ receiptOrderSequence, sequenceNumber }: ReceiptData) => {
+  if (receiptOrderSequence != null) return String(receiptOrderSequence).padStart(4, '0');
+  if (sequenceNumber != null) return `#${String(sequenceNumber).padStart(4, '0')}`;
+  return undefined;
+};
 
 type CaptureCallback = (receipt: ReceiptData, paperWidth: 58 | 80) => Promise<string>;
 

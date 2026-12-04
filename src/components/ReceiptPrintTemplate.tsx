@@ -12,7 +12,7 @@ import {
   THERMAL_TRANSFER_WARNING,
 } from '../features/pos/lib/thermalReceiptNotice';
 import { RECEIPT_FONT } from '../fonts';
-import { ReceiptData } from '../services/receiptCaptureService';
+import { formatReceiptSequence, type ReceiptData } from '../services/receiptCaptureService';
 
 // Section order and proportions follow the web app's thermal voucher (VoucherContent.tsx); labels are Burmese.
 // Thermal printers print thin strokes faintly, hence black text at 700-900 weight and no grey.
@@ -68,6 +68,7 @@ export default function ReceiptPrintTemplate({ receipt, paperWidth }: Props) {
 
   const items = receipt.items || [];
   const showPaymentDetails = receipt.showPaymentDetails ?? true;
+  const sequenceLabel = formatReceiptSequence(receipt);
 
   // Right-aligned label and amount, like the web's summary rows
   const summaryRow = (label: string, value: string, strong = false) => (
@@ -238,11 +239,21 @@ export default function ReceiptPrintTemplate({ receipt, paperWidth }: Props) {
         <View style={styles.solidLine} />
         <View style={styles.solidLine} />
       </View>
-      {receipt.sequenceNumber != null && (
-        <T style={[styles.sequence, size.sequence]}>#{String(receipt.sequenceNumber).padStart(4, '0')}</T>
-      )}
+      {sequenceLabel && <T style={[styles.sequence, size.sequence]}>{sequenceLabel}</T>}
       {!!receipt.cashierName && (
         <T style={[styles.centerText, size.body]}>ထုတ်ပေးသူ: {receipt.cashierName}</T>
+      )}
+      {receipt.showOrderSignatures && (
+        <View style={styles.signatures}>
+          <View style={styles.signature}>
+            <View style={styles.signatureSpace} />
+            <T style={[styles.centerText, size.small]}>ဖွင့်သူလက်မှတ်</T>
+          </View>
+          <View style={styles.signature}>
+            <View style={styles.signatureSpace} />
+            <T style={[styles.centerText, size.small]}>ထုပ်သူလက်မှတ်</T>
+          </View>
+        </View>
       )}
     </View>
   );
@@ -430,5 +441,20 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     textAlign: 'center',
     paddingVertical: 6,
+  },
+  signatures: {
+    flexDirection: 'row',
+    gap: 32,
+    marginTop: 12,
+  },
+  signature: {
+    flex: 1,
+  },
+  signatureSpace: {
+    // 120 dots leaves approximately 15 mm for handwriting on an 8-dot/mm printer.
+    height: 120,
+    borderBottomWidth: 2,
+    borderBottomColor: '#000000',
+    marginBottom: 6,
   },
 });

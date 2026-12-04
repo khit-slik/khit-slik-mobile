@@ -20,7 +20,9 @@ export const customerLabel = (persona: CreditPersona) =>
   `${persona.name}${persona.phone ? ` - ${persona.phone}` : ''}`;
 
 const matches = (persona: CreditPersona, query: string) =>
-  [persona.name, persona.phone, persona.address].some((field) => (field || '').toLowerCase().includes(query));
+  [persona.name, persona.phone, persona.address, ...(persona.phones ?? [])].some((field) =>
+    (field || '').toLowerCase().includes(query),
+  );
 
 export default function CustomerPicker({
   visible,

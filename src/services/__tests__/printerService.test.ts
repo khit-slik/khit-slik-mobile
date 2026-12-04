@@ -4,7 +4,7 @@ import RNFS from 'react-native-fs';
 import { fromWebVoucher } from '../../features/pos/lib/receipt';
 import { usePrinterStore } from '../../store/printerStore';
 import { printerService } from '../printerService';
-import type { ReceiptData } from '../receiptCaptureService';
+import { formatReceiptSequence, receiptCaptureService, type ReceiptData } from '../receiptCaptureService';
 
 jest.mock('react-native-fs', () => ({
   DocumentDirectoryPath: '/mock-docs',
@@ -126,5 +126,39 @@ describe('printerService payment details toggle & header', () => {
     expect(columns).toContainEqual(['Delivery fee:', '+2,000']);
     expect(columns).toContainEqual(['TOTAL:', '22,000']);
     expect(columns.some((row: string[]) => row[0] === 'Mark Up:')).toBe(false);
+  });
+
+  it.each([58, 80] as const)('prints the stored number and two signature lines in %s mm text mode', async (width) => {
+    await printerService.printTextReceipt({
+      ...sampleReceipt,
+      receiptOrderSequence: 1,
+      showOrderSignatures: true,
+    }, width);
+    const column = width === 80 ? 23 : 16;
+    expect(BluetoothEscposPrinter.printText).toHaveBeenCalledWith('0001\n', {});
+    expect(BluetoothEscposPrinter.printAndFeed).toHaveBeenNthCalledWith(1, 120);
+    expect(BluetoothEscposPrinter.printColumn).toHaveBeenCalledWith(
+      [column, column], [1, 1], ['____________', '____________'], {},
+    );
+    expect(BluetoothEscposPrinter.printColumn).toHaveBeenCalledWith(
+      [column, column], [1, 1], ['Opened by', 'Packed by'], {},
+    );
+    expect(BluetoothEscposPrinter.printAndFeed).toHaveBeenLastCalledWith(150);
+  });
+
+  it.each([58, 80] as const)('captures the same receipt data in %s mm image mode', async (width) => {
+    const capture = jest.spyOn(receiptCaptureService, 'capture').mockResolvedValue('sample-image');
+    const receipt = { ...sampleReceipt, receiptOrderSequence: 10000, showOrderSignatures: true };
+    try {
+      await printerService.printImageReceipt(receipt, width);
+      expect(capture).toHaveBeenCalledWith(receipt, width);
+      expect(BluetoothEscposPrinter.printPic).toHaveBeenCalledWith('sample-image', {
+        width: width === 80 ? 576 : 384, left: 0,
+      });
+      expect(formatReceiptSequence(receipt)).toBe('10000');
+      expect(formatReceiptSequence(sampleReceipt)).toBeUndefined();
+    } finally {
+      capture.mockRestore();
+    }
   });
 });
