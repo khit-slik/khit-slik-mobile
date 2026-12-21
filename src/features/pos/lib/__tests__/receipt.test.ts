@@ -55,6 +55,12 @@ const settings: ShopSettings = {
 };
 
 describe('toReceiptData', () => {
+  it('uses the saved sales channel and leaves it absent on older orders', () => {
+    const order = { ...sale().order, salesChannel: 'TikTok' };
+    expect(toReceiptData(sale({ order })).salesChannel).toBe('TikTok');
+    expect(toReceiptData(sale()).salesChannel).toBeUndefined();
+  });
+
   it('maps a paid sale with wholesale prices per line', () => {
     expect(toReceiptData(sale(), { cashierName: 'Ko Aung' })).toEqual({
       invoiceNo: 'ORD-2026-10-23-000042',
@@ -256,6 +262,10 @@ describe('fromWebVoucher', () => {
     customerName: 'U Ba',
     customerPhone: '09-5',
   };
+
+  it('keeps the sales channel on web reprints', () => {
+    expect(fromWebVoucher({ ...voucher, salesChannel: 'Shop' }).salesChannel).toBe('Shop');
+  });
 
   it('lays out a web credit voucher like a native receipt', () => {
     expect(fromWebVoucher(voucher, { paymentType: 'credit', paymentMethod: 'kpay' })).toMatchObject({

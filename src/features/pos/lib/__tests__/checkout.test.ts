@@ -94,6 +94,9 @@ describe('paid amounts', () => {
 });
 
 describe('buildCreateOrderPayload', () => {
+  it('sends the selected channel independently of payment method', () => {
+    expect(buildCreateOrderPayload(input({ salesChannel: 'Facebook' })).salesChannel).toBe('Facebook');
+  });
   it('builds the POST /order body for unpaid Cashdown', () => {
     expect(
       buildCreateOrderPayload(

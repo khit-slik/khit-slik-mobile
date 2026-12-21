@@ -68,6 +68,7 @@ export interface CartState {
   deliveryRegion: string;
   deliveryTownship: string;
   deliveryFee: number;
+  salesChannel: string;
   note: string;
   orderDate: string;
   isCheckoutOpen: boolean;
@@ -101,6 +102,7 @@ export interface CartState {
   setDeliveryRegion: (region: string) => void;
   setDeliveryTownship: (township: string) => void;
   setDeliveryFee: (fee: number) => void;
+  setSalesChannel: (channel: string) => void;
   setNote: (note: string) => void;
   setOrderDate: (date: string) => void;
 
@@ -126,6 +128,7 @@ type CartData = Pick<
   | 'deliveryRegion'
   | 'deliveryTownship'
   | 'deliveryFee'
+  | 'salesChannel'
   | 'note'
   | 'orderDate'
   | 'isCheckoutOpen'
@@ -147,6 +150,7 @@ const initialData = (): CartData => ({
   deliveryRegion: '',
   deliveryTownship: '',
   deliveryFee: 0,
+  salesChannel: '',
   note: '',
   orderDate: getTodayDateString(),
   isCheckoutOpen: false,
@@ -372,6 +376,7 @@ export const createCartStore = () => create<CartState>((set, get) => {
     setDeliveryFee: (deliveryFee) => {
       if (Number.isFinite(deliveryFee) && deliveryFee >= 0) update({ deliveryFee });
     },
+    setSalesChannel: (salesChannel) => set({ salesChannel }),
     setNote: (note) => set({ note }),
     setOrderDate: (orderDate) => set({ orderDate }),
 

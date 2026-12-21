@@ -8,6 +8,7 @@ export interface ReceiptItem {
 
 export interface ReceiptData {
   invoiceNo: string;
+  salesChannel?: string;
   date: string;
   customerName?: string;
   customerPhone?: string;

@@ -359,6 +359,7 @@ export const printerService = {
       await line(account.number);
     }
     await line(separator.trimEnd());
+    if (receipt.salesChannel) await line('Channel: ' + receipt.salesChannel);
     if (receipt.customerName) await line(`Customer: ${receipt.customerName}`);
     if (receipt.customerPhone) await line(`Phone: ${receipt.customerPhone}`);
     if (receipt.customerAddress) await line(`Address: ${receipt.customerAddress}`);

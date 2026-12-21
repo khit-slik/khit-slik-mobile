@@ -65,6 +65,7 @@ export interface OrderProductInput {
 }
 
 export interface CreateOrderRequest {
+  salesChannel?: string | null;
   storefrontId?: string;
   ordersProducts: OrderProductInput[];
   subTotal: number;
@@ -86,6 +87,7 @@ export interface PosOrder {
   _id: string;
   orderNumber: string;
   receiptOrderSequence?: number;
+  salesChannel?: string;
   [key: string]: unknown;
 }
 

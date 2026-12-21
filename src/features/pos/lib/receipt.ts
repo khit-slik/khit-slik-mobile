@@ -68,6 +68,7 @@ export const toReceiptData = (
   const { order, items, totals, paidAmount, customer, note, completedAt } = sale;
 
   return {
+    salesChannel: order.salesChannel,
     invoiceNo: order.orderNumber || order._id,
     date: formatReceiptDate(completedAt),
     customerName: customer?.name || undefined,
@@ -114,6 +115,7 @@ export interface WebVoucher {
   total: number;
   paidAmount?: number;
   change?: number;
+  salesChannel?: string;
   note?: string;
   serviceCharge?: number;
   deliveryFee?: number;
@@ -153,6 +155,7 @@ export const fromWebVoucher = (
   const showOrderSignatures = voucher.isRegularOrder !== false;
 
   return {
+    salesChannel: voucher.salesChannel,
     invoiceNo: voucher.invoiceNumber,
     date: Number.isNaN(date.getTime()) ? voucher.date : formatReceiptDate(voucher.date),
     customerName: voucher.customerName || undefined,

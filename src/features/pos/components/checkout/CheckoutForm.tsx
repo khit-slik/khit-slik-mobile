@@ -17,6 +17,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { fetchSalesChannels } from '../../../../services/pos/posApi';
 import type { CreditPersona } from '../../../../services/pos/types';
 import { useCart, useCartTotals } from '../../../../store/cartStore';
 import { toast } from '../../../../store/toastStore';
@@ -83,6 +84,10 @@ export default function CheckoutForm({ title, submitLabel, onSubmit, onClose: cl
   );
 
   const { regions, yangonTownships, regionLabel, townshipLabel } = useMyanmarLocations();
+  const [channelNames, setChannelNames] = useState<string[]>([]);
+  const [loadingChannels, setLoadingChannels] = useState(true);
+  const [channelError, setChannelError] = useState(false);
+  const [isChannelPickerOpen, setIsChannelPickerOpen] = useState(false);
   const [isRegionPickerOpen, setIsRegionPickerOpen] = useState(false);
   const [isTownshipPickerOpen, setIsTownshipPickerOpen] = useState(false);
   const [isPickerOpen, setIsPickerOpen] = useState(false);
@@ -93,8 +98,23 @@ export default function CheckoutForm({ title, submitLabel, onSubmit, onClose: cl
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submittingRef = useRef(false);
 
+  useEffect(() => {
+    if (!loadingChannels) return;
+    let current = true;
+    const load = async () => {
+      const response = await fetchSalesChannels();
+      if (!current) return;
+      const names = response.data?.names;
+      setChannelError(!response.success || !Array.isArray(names));
+      setChannelNames(Array.isArray(names) ? names : []);
+      setLoadingChannels(false);
+    };
+    void load();
+    return () => { current = false; };
+  }, [loadingChannels]);
+
   const hasOpenSheet =
-    isPickerOpen || isAddCustomerOpen || isRegionPickerOpen || isTownshipPickerOpen || isCalculatorOpen;
+    isPickerOpen || isAddCustomerOpen || isChannelPickerOpen || isRegionPickerOpen || isTownshipPickerOpen || isCalculatorOpen;
   const deliveryFeeInputRef = useRef<TextInput>(null);
   const discountInputRef = useRef<TextInput>(null);
   const paidAmountInputRef = useRef<TextInput>(null);
@@ -157,6 +177,7 @@ export default function CheckoutForm({ title, submitLabel, onSubmit, onClose: cl
     creditPersonId: cart.creditPersonId,
     deliveryRegion: cart.deliveryRegion,
     deliveryTownship: cart.deliveryTownship,
+    salesChannel: cart.salesChannel,
     note: cart.note,
     orderDate: cart.orderDate,
   };
@@ -254,6 +275,31 @@ export default function CheckoutForm({ title, submitLabel, onSubmit, onClose: cl
                 <Text style={styles.hint}>လိပ်စာ: {selectedCustomer.address}</Text>
               )}
             </Section>
+
+            {(loadingChannels || channelError || channelNames.length > 0 || !!cart.salesChannel) && (
+              <Section label="အရောင်းလမ်းကြောင်း" hint="(မထည့်လည်းရ)">
+                <View style={styles.inputRow}>
+                  <TouchableOpacity
+                    style={styles.customerField}
+                    disabled={loadingChannels}
+                    onPress={() => openSheet(setIsChannelPickerOpen)}
+                    accessibilityRole="button"
+                    accessibilityLabel="အရောင်းလမ်းကြောင်း ရွေးပါ"
+                    accessibilityValue={{ text: cart.salesChannel || 'မရွေးပါ' }}
+                  >
+                    <Text numberOfLines={2} style={[styles.customerText, !cart.salesChannel && styles.placeholder]}>
+                      {cart.salesChannel || (loadingChannels ? 'ခဏစောင့်ပါ…' : 'မရွေးပါ')}
+                    </Text>
+                    <Ionicons name="chevron-down" size={18} color={colors.textMuted} />
+                  </TouchableOpacity>
+                </View>
+                {channelError && (
+                  <TouchableOpacity accessibilityRole="button" onPress={() => setLoadingChannels(true)}>
+                    <Text style={styles.hint}>အရောင်းလမ်းကြောင်းများ ဖွင့်မရပါ။ ထပ်စမ်းရန် နှိပ်ပါ။</Text>
+                  </TouchableOpacity>
+                )}
+              </Section>
+            )}
 
             <Section label="ဘောင်ချာ ရက်စွဲ">
               <OrderDateField value={cart.orderDate} onChange={cart.setOrderDate} />
@@ -490,6 +536,20 @@ export default function CheckoutForm({ title, submitLabel, onSubmit, onClose: cl
         onClose={() => setIsAddCustomerOpen(false)}
         onCreated={handleCustomerCreated}
         allowLocation
+      />
+      <OptionPickerSheet
+        visible={isChannelPickerOpen}
+        title="အရောင်းလမ်းကြောင်း"
+        options={[
+          { value: '', label: 'မရွေးပါ' },
+          ...(cart.salesChannel && !channelNames.includes(cart.salesChannel)
+            ? [{ value: cart.salesChannel, label: cart.salesChannel }]
+            : []),
+          ...channelNames.map((name) => ({ value: name, label: name })),
+        ]}
+        selected={cart.salesChannel}
+        onSelect={cart.setSalesChannel}
+        onClose={() => setIsChannelPickerOpen(false)}
       />
       <OptionPickerSheet
         visible={isRegionPickerOpen}

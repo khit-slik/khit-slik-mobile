@@ -115,6 +115,14 @@ export const createCreditPersona = async (
   }
 };
 
+export const fetchSalesChannels = async (): Promise<ApiResponse<{ names: string[] } | null>> => {
+  try {
+    return await api.get<ApiResponse<{ names: string[] }>>('/shop-settings/sales-channels');
+  } catch (error) {
+    return failure(error, 'Failed to load sales channels', null);
+  }
+};
+
 export const fetchShopSettings = async (): Promise<ApiResponse<ShopSettings | null>> => {
   try {
     return await api.get<ApiResponse<ShopSettings>>('/shop-settings');

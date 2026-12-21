@@ -130,6 +130,9 @@ export default function ReceiptPrintTemplate({ receipt, paperWidth }: Props) {
 
       <View style={styles.dashedLine} />
 
+      {!!receipt.salesChannel && (
+        <T style={[styles.strong, size.body]}>Channel: {receipt.salesChannel}</T>
+      )}
       {/* 2. Customer */}
       {hasCustomer && (
         <View style={styles.customer}>

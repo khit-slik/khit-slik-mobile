@@ -243,6 +243,11 @@ describe('buildUpdateOrderPayload', () => {
     ).toEqual([{ inventoryId: 'oil', quantity: 10, unitPrice: 900 }]);
   });
 
+  it('can replace or clear a saved sales channel', () => {
+    expect(buildUpdateOrderPayload(input({ salesChannel: 'Shop' })).salesChannel).toBe('Shop');
+    expect(buildUpdateOrderPayload(input({ salesChannel: '' })).salesChannel).toBeNull();
+  });
+
   it('sends null to take the customer off', () => {
     expect(buildUpdateOrderPayload(input()).creditPersonId).toBeNull();
     expect(buildUpdateOrderPayload(input({ creditPersonId: 'cp1' })).creditPersonId).toBe('cp1');

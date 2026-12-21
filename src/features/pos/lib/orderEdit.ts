@@ -30,6 +30,7 @@ export interface OrderEditDraft {
   deliveryRegion: string;
   deliveryTownship: string;
   deliveryFee: number;
+  salesChannel: string;
   note: string;
   orderDate: string;
 }
@@ -193,6 +194,7 @@ export const orderToDraft = (
       deliveryRegion: order.deliveryRegion ?? '',
       deliveryTownship: order.deliveryTownship ?? '',
       deliveryFee: order.deliveryFee ?? 0,
+      salesChannel: order.salesChannel ?? '',
       note: order.note || '',
       orderDate: order.createdAt ? getTodayDateString(new Date(order.createdAt)) : getTodayDateString(),
     },

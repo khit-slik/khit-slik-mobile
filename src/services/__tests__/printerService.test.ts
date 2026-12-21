@@ -128,6 +128,13 @@ describe('printerService payment details toggle & header', () => {
     expect(columns.some((row: string[]) => row[0] === 'Mark Up:')).toBe(false);
   });
 
+  it.each([58, 80] as const)('prints only a selected channel in %s mm text mode', async (width) => {
+    await printerService.printTextReceipt(sampleReceipt, width);
+    expect(BluetoothEscposPrinter.printText).not.toHaveBeenCalledWith(expect.stringContaining('Channel:'), {});
+    await printerService.printTextReceipt({ ...sampleReceipt, salesChannel: 'Facebook', showPaymentDetails: false }, width);
+    expect(BluetoothEscposPrinter.printText).toHaveBeenCalledWith('Channel: Facebook\n', {});
+  });
+
   it.each([58, 80] as const)('prints the stored number and two signature lines in %s mm text mode', async (width) => {
     await printerService.printTextReceipt({
       ...sampleReceipt,
@@ -148,7 +155,7 @@ describe('printerService payment details toggle & header', () => {
 
   it.each([58, 80] as const)('captures the same receipt data in %s mm image mode', async (width) => {
     const capture = jest.spyOn(receiptCaptureService, 'capture').mockResolvedValue('sample-image');
-    const receipt = { ...sampleReceipt, receiptOrderSequence: 10000, showOrderSignatures: true };
+    const receipt = { ...sampleReceipt, salesChannel: 'ဆိုင် ၂', receiptOrderSequence: 10000, showOrderSignatures: true };
     try {
       await printerService.printImageReceipt(receipt, width);
       expect(capture).toHaveBeenCalledWith(receipt, width);

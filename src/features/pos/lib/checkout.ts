@@ -30,6 +30,7 @@ export interface CheckoutInput {
   creditPersonId: string;
   deliveryRegion: string;
   deliveryTownship: string;
+  salesChannel?: string;
   note: string;
   // YYYY-MM-DD, as picked on the checkout screen
   orderDate: string;
@@ -158,6 +159,7 @@ export const buildCreateOrderPayload = (input: CheckoutInput): CreateOrderReques
     deliveryFee: totals.deliveryFee,
     paidAmount: mode === 'cashdown' ? 0 : getFinalPaidAmount(resolvedMethod, paidAmount, totals.total, mode),
     paymentType: apiPaymentType,
+    ...(input.salesChannel !== undefined ? { salesChannel: input.salesChannel || null } : {}),
     note,
     paymentMethod: toApiPaymentMethod(resolvedMethod),
     // Midnight UTC of the picked day, the same value the web POS sends
