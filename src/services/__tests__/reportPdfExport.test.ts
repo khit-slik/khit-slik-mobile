@@ -24,9 +24,12 @@ beforeEach(() => {
 });
 
 describe('validateReportPdf', () => {
-  it('accepts a PDF filename and payload', () => {
-    expect(validateReportPdf(request)).toEqual({ status: 'valid', filename, base64 });
-  });
+  it.each([filename, 'report-statistics-all.pdf', 'report-statistics-2026-12-23.pdf'])(
+    'accepts the web report %s',
+    (name) => {
+      expect(validateReportPdf({ ...request, filename: name })).toEqual({ status: 'valid', filename: name, base64 });
+    },
+  );
 
   it.each([
     { requestId: '../../../../outside-cache' },

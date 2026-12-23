@@ -14,6 +14,9 @@ declare module 'react-native-bluetooth-escpos-printer' {
     // Rejects with "NOT_STARTED" when Android refuses discovery (no location permission, Location off)
     scanDevices(): Promise<string>;
     connect(address: string): Promise<string>;
+    // Added by the project's Android patch.
+    getConnectedAddress(): Promise<string | null>;
+    disconnect(): Promise<void>;
     unpaire(address: string): Promise<string>;
     EVENT_DEVICE_ALREADY_PAIRED: string;
     EVENT_DEVICE_FOUND: string;

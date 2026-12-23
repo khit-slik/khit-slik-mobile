@@ -1,6 +1,7 @@
 import React from 'react';
-import { Modal, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
+import AppModal from './AppModal';
 import { colors } from '../features/pos/theme';
 import { useDialogStore } from '../store/dialogStore';
 
@@ -22,7 +23,7 @@ export default function AppDialog() {
   };
 
   return (
-    <Modal key={id} visible transparent animationType="fade" statusBarTranslucent onRequestClose={handleCancel}>
+    <AppModal key={id} visible transparent animationType="fade" statusBarTranslucent onRequestClose={handleCancel}>
       <View style={styles.backdrop}>
         {/* Tapping outside counts as cancel, like Android back */}
         <Pressable style={StyleSheet.absoluteFill} onPress={handleCancel} />
@@ -46,7 +47,7 @@ export default function AppDialog() {
           </View>
         </View>
       </View>
-    </Modal>
+    </AppModal>
   );
 }
 

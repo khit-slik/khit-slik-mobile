@@ -3,6 +3,7 @@ import { StyleSheet, Text } from 'react-native';
 import Animated, { FadeInUp, FadeOutUp } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { usePrinterStore } from '../store/printerStore';
 import { useToastStore } from '../store/toastStore';
 
 const DURATION_MS = 2500;
@@ -17,6 +18,7 @@ const BACKGROUND = {
 export default function Toast() {
   const { id, message, type, hide } = useToastStore();
   const insets = useSafeAreaInsets();
+  const hasWarning = usePrinterStore((state) => state.loss === 'lost');
 
   useEffect(() => {
     if (!message) return;
@@ -32,7 +34,11 @@ export default function Toast() {
       entering={FadeInUp}
       exiting={FadeOutUp}
       pointerEvents="none"
-      style={[styles.toast, { top: insets.top + 12, backgroundColor: BACKGROUND[type] }]}
+      style={[
+        styles.toast,
+        hasWarning ? { bottom: insets.bottom + 16 } : { top: insets.top + 12 },
+        { backgroundColor: BACKGROUND[type] },
+      ]}
     >
       <Text style={styles.text}>{message}</Text>
     </Animated.View>

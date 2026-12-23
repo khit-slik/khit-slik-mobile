@@ -1,4 +1,4 @@
-import { Platform, PermissionsAndroid, NativeModules } from 'react-native';
+import { AppState, DeviceEventEmitter, Platform, PermissionsAndroid, NativeModules } from 'react-native';
 import RNFS from 'react-native-fs';
 import { BluetoothManager, BluetoothEscposPrinter } from 'react-native-bluetooth-escpos-printer';
 import {
@@ -9,7 +9,7 @@ import {
   THERMAL_TRANSFER_FALLBACK_WARNING,
   THERMAL_TRANSFER_KPAY_LINES,
 } from '../features/pos/lib/thermalReceiptNotice';
-import { usePrinterStore, BluetoothDevice, PrintMode } from '../store/printerStore';
+import { usePrinterStore, BluetoothDevice, PrintMode, samePrinter } from '../store/printerStore';
 import { formatReceiptSequence, receiptCaptureService, type ReceiptData } from './receiptCaptureService';
 
 const CONFIG_FILE_PATH = `${RNFS.DocumentDirectoryPath}/printer_config.json`;
@@ -46,9 +46,14 @@ const readConfigFile = async (): Promise<Partial<StoredPrinterConfig>> => {
 };
 
 // Merges into the saved file so device and preferences don't overwrite each other
-const writeConfigFile = async (patch: Partial<StoredPrinterConfig>) => {
-  const current = await readConfigFile();
-  await RNFS.writeFile(CONFIG_FILE_PATH, JSON.stringify({ ...current, ...patch }), 'utf8');
+let configQueue: Promise<void> = Promise.resolve();
+const writeConfigFile = (patch: Partial<StoredPrinterConfig>) => {
+  const write = configQueue.then(async () => {
+    const current = await readConfigFile();
+    await RNFS.writeFile(CONFIG_FILE_PATH, JSON.stringify({ ...current, ...patch }), 'utf8');
+  });
+  configQueue = write.catch(() => {});
+  return write;
 };
 
 // Devices arrive as JSON strings or objects, from method results and discovery events alike
@@ -80,6 +85,11 @@ const isConnectionLost = (err: unknown) => {
   const text = errorText(err);
   return text.includes('COMMAND_NOT_SEND') || text.includes('NOT_CONNECTED');
 };
+
+// Android has one pending connect promise. Startup, printing and both UIs share it.
+let attempt: Promise<boolean> | null = null;
+let generation = 0;
+let restoring: Promise<void> | null = null;
 
 export const printerService = {
   // The native module only exists in an Android dev/production build, never in Expo Go
@@ -123,7 +133,12 @@ export const printerService = {
 
   // Restores the saved preferences into the store; the saved printer comes back without connecting
   async loadSavedConfig(): Promise<Partial<StoredPrinterConfig>> {
+    const version = generation;
     const config = await readConfigFile();
+    if (version !== generation) return config;
+    if (config.address) {
+      usePrinterStore.setState({ savedPrinter: { address: config.address, name: config.name || 'Printer' } });
+    }
     const store = usePrinterStore.getState();
     if (config.paperWidth) store.setPaperWidth(config.paperWidth);
     if (config.printMode) store.setPrintMode(config.printMode);
@@ -226,67 +241,122 @@ export const printerService = {
     }
   },
 
-  async connect(device: BluetoothDevice): Promise<boolean> {
-    if (!this.isAvailable()) {
-      throw new Error('Bluetooth printing needs the Android app build (not available here).');
-    }
-    const store = usePrinterStore.getState();
-    store.setIsConnecting(true);
+  // Subscribe before restore so a loss immediately after the handshake isn't missed.
+  startMonitoring(): () => void {
+    let active = true;
+    const available = this.isAvailable();
+    const loss = available && DeviceEventEmitter.addListener(
+      BluetoothManager.EVENT_CONNECTION_LOST || 'EVENT_CONNECTION_LOST',
+      (event?: { address?: string }) => {
+        if (event?.address) usePrinterStore.getState().markLost(event.address);
+        else void this.checkConnection();
+      },
+    );
+    const app = available && AppState.addEventListener('change', (state) => {
+      if (state === 'active') void this.checkConnection();
+    });
 
+    const restore = async () => {
+      await this.loadSavedConfig();
+      if (!active || !available) return;
+      const { savedPrinter, connectedPrinter, loss } = usePrinterStore.getState();
+      if (connectedPrinter) await this.checkConnection();
+      else if (savedPrinter && !loss && !attempt) await this.connect(savedPrinter);
+    };
+    const startup = restore().catch(() => {
+      // A saved address is not evidence of a live connection. Leave it available in Settings.
+    });
+    restoring = startup;
+    void startup.then(() => {
+      if (restoring === startup) restoring = null;
+    });
+    return () => {
+      active = false;
+      if (restoring === startup) restoring = null;
+      if (loss) loss.remove();
+      if (app) app.remove();
+    };
+  },
+
+  async checkConnection(): Promise<boolean> {
+    const { connectedPrinter } = usePrinterStore.getState();
+    if (!connectedPrinter) return false;
+    const version = generation;
+    let address: string | null;
     try {
-      await this.requestBluetoothPermissions();
+      address = await BluetoothManager.getConnectedAddress();
+    } catch {
+      // An unavailable bridge is not a confirmed socket loss.
+      return false;
+    }
+    const state = usePrinterStore.getState();
+    if (version !== generation || state.connectedPrinter !== connectedPrinter) return false;
+    if (samePrinter(address ?? undefined, connectedPrinter.address)) return true;
+    state.markLost(connectedPrinter.address);
+    return false;
+  },
+
+  connect(device: BluetoothDevice): Promise<boolean> {
+    if (!this.isAvailable()) return Promise.reject(new Error('Bluetooth printing needs the Android app build.'));
+    if (attempt) {
+      return samePrinter(usePrinterStore.getState().connectingPrinter?.address, device.address)
+        ? attempt
+        : Promise.reject(new Error('Printer connection already in progress'));
+    }
+    const version = ++generation;
+    usePrinterStore.setState({ connectingPrinter: device });
+
+    const open = async () => {
+      if (!(await this.requestBluetoothPermissions())) {
+        throw new Error('Bluetooth ခွင့်ပြုချက် (Nearby devices) ကို Allow ပေးပါ။');
+      }
+      if (version !== generation) return false;
+
+      // The next native connect intentionally replaces the previous socket.
+      usePrinterStore.setState({ connectedPrinter: null });
       await BluetoothManager.connect(device.address);
-      store.setConnectedPrinter(device);
+      if (version !== generation) return false;
+      // Confirm that the reader is still alive before clearing a previously dismissed loss.
+      const address = await BluetoothManager.getConnectedAddress();
+      if (version !== generation) return false;
+      if (!samePrinter(address ?? undefined, device.address)) throw new Error('NOT_CONNECTED');
+
+      usePrinterStore.setState({ connectedPrinter: device, savedPrinter: device, loss: null });
       await this.saveConfig(device);
-      return true;
-    } catch (err) {
-      console.error('Failed to connect to printer:', err);
-      store.setConnectedPrinter(null);
-      throw err;
-    } finally {
-      store.setIsConnecting(false);
-    }
+      return version === generation && usePrinterStore.getState().connectedPrinter === device;
+    };
+    attempt = open().finally(() => {
+      if (version !== generation) return;
+      attempt = null;
+      usePrinterStore.setState({ connectingPrinter: null });
+    });
+    return attempt;
   },
 
-  // The native module has no disconnect: forget the printer so it isn't reconnected or used.
-  // Connecting another printer replaces the open socket.
   async disconnect(): Promise<void> {
-    usePrinterStore.getState().setConnectedPrinter(null);
-    try {
-      await writeConfigFile({ address: undefined, name: undefined });
-    } catch (err) {
-      console.warn('Failed to forget printer:', err);
-    }
+    // Forget only on explicit removal, never from a loss callback or failed reconnect.
+    ++generation;
+    attempt = null;
+    usePrinterStore.setState({
+      savedPrinter: null, connectedPrinter: null, connectingPrinter: null, loss: null,
+    });
+    const close = this.isAvailable() ? BluetoothManager.disconnect() : Promise.resolve();
+    await Promise.all([close, writeConfigFile({ address: undefined, name: undefined })]);
   },
 
-  // Checks the socket with printerInit and reconnects to the last printer if it dropped
   async ensureConnected(): Promise<boolean> {
     if (!this.isAvailable()) return false;
-    const store = usePrinterStore.getState();
-
-    let printer = store.connectedPrinter;
-    if (!printer) {
-      const saved = await this.loadSavedConfig();
-      if (!saved.address) return false;
-      printer = { name: saved.name || 'Printer', address: saved.address };
-    }
-
-    if (store.connectedPrinter) {
-      try {
-        await BluetoothEscposPrinter.printerInit();
-        return true;
-      } catch (err) {
-        if (!isConnectionLost(err)) return false;
-        console.log('Printer connection dropped, reconnecting to', printer.address);
-      }
-    }
-
     try {
-      await this.connect(printer);
-      await BluetoothEscposPrinter.printerInit();
-      return true;
-    } catch (err) {
-      console.warn('Reconnect to printer failed:', err);
+      if (attempt) return await attempt;
+      if (restoring) {
+        await restoring;
+        return !!usePrinterStore.getState().connectedPrinter;
+      }
+      if (await this.checkConnection()) return true;
+      const { savedPrinter } = usePrinterStore.getState();
+      if (!savedPrinter) return false;
+      return await this.connect(savedPrinter);
+    } catch {
       return false;
     }
   },

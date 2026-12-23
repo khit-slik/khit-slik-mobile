@@ -18,7 +18,7 @@ import { colors } from '../features/pos/theme';
 import { getErrorMessage } from '../services/api/client';
 import { printerService, toDevice, toDevices } from '../services/printerService';
 import { useAuthStore } from '../store/authStore';
-import { BluetoothDevice, usePrinterStore } from '../store/printerStore';
+import { BluetoothDevice, samePrinter, usePrinterStore } from '../store/printerStore';
 import { useShopStore } from '../store/shopStore';
 import { toast } from '../store/toastStore';
 
@@ -42,7 +42,8 @@ export default function PrinterSettingsScreen() {
     pairedDevices,
     foundDevices,
     isScanning,
-    isConnecting,
+    connectingPrinter,
+    savedPrinter,
     paperWidth,
     printMode,
     autoPrint,
@@ -52,7 +53,9 @@ export default function PrinterSettingsScreen() {
     setAutoPrint,
     setShowPaymentDetails,
   } = usePrinterStore();
-  const [connectingAddress, setConnectingAddress] = useState<string | null>(null);
+  const isConnecting = !!connectingPrinter;
+  const displayPrinter = connectingPrinter ?? connectedPrinter ?? savedPrinter;
+  const statusColor = isConnecting ? colors.warning : connectedPrinter ? colors.success : colors.danger;
   const [isTestPrinting, setIsTestPrinting] = useState(false);
   const [scanHint, setScanHint] = useState('');
   const available = printerService.isAvailable();
@@ -96,20 +99,21 @@ export default function PrinterSettingsScreen() {
   };
 
   const handleConnect = async (device: BluetoothDevice) => {
-    setConnectingAddress(device.address);
     try {
-      await printerService.connect(device);
+      if (!(await printerService.connect(device))) return;
       toast.success(`"${device.name || device.address}" နှင့် ချိတ်ဆက်ပြီးပါပြီ`);
     } catch (err) {
       toast.error(getErrorMessage(err, 'ချိတ်ဆက်မှု မအောင်မြင်ပါ။ ပရင်တာ ဖွင့်ထားမထား စစ်ပါ။'));
-    } finally {
-      setConnectingAddress(null);
     }
   };
 
   const handleDisconnect = async () => {
-    await printerService.disconnect();
-    toast.info('Printer နှင့် ချိတ်ဆက်မှု ဖြုတ်ပြီးပါပြီ');
+    try {
+      await printerService.disconnect();
+      toast.info('Printer နှင့် ချိတ်ဆက်မှု ဖြုတ်ပြီးပါပြီ');
+    } catch {
+      toast.error('ပရင်တာကို ဖယ်လို့မရပါ။ ထပ်စမ်းပေးပါ။');
+    }
   };
 
   const handleTestPrint = async () => {
@@ -131,7 +135,8 @@ export default function PrinterSettingsScreen() {
   };
 
   const renderDevice = (device: BluetoothDevice) => {
-    const isCurrent = connectedPrinter?.address === device.address;
+    const isCurrent = samePrinter(connectedPrinter?.address, device.address);
+    const isTarget = samePrinter(connectingPrinter?.address, device.address);
     return (
       <TouchableOpacity
         key={device.address}
@@ -145,8 +150,8 @@ export default function PrinterSettingsScreen() {
           <Text style={styles.deviceAddress}>{device.address}</Text>
         </View>
         <View style={[styles.connectPill, isCurrent && styles.connectPillActive]}>
-          {connectingAddress === device.address ? (
-            <ActivityIndicator size="small" color={colors.primary} />
+          {isTarget ? (
+            <ActivityIndicator size="small" color={colors.warning} />
           ) : (
             <Text style={[styles.connectPillText, isCurrent && styles.connectPillTextActive]}>
               {isCurrent ? 'Connected' : 'Connect'}
@@ -183,16 +188,36 @@ export default function PrinterSettingsScreen() {
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Printer ချိတ်မယ်</Text>
 
-          {connectedPrinter ? (
-            <View style={styles.connectedBox}>
+          {displayPrinter ? (
+            <View style={[
+              styles.connectedBox,
+              isConnecting ? styles.connectingBox : !connectedPrinter && styles.offlineBox,
+            ]}>
               <View style={styles.flex}>
-                <Text style={styles.connectedLabel}>လက်ရှိ ချိတ်ဆက်ထားသော Printer:</Text>
-                <Text style={styles.connectedName}>{connectedPrinter.name}</Text>
-                <Text style={styles.deviceAddress}>{connectedPrinter.address}</Text>
+                <Text style={[styles.connectedLabel, { color: statusColor }]}>
+                  {isConnecting ? 'ချိတ်ဆက်နေသည်' : connectedPrinter ? 'ချိတ်ဆက်ထားသည်' : 'ချိတ်ဆက်မထားပါ'}
+                </Text>
+                <Text style={styles.connectedName}>{displayPrinter.name}</Text>
+                <Text style={styles.deviceAddress}>{displayPrinter.address}</Text>
               </View>
-              <TouchableOpacity style={styles.disconnectButton} onPress={handleDisconnect} activeOpacity={0.8}>
-                <Text style={styles.disconnectText}>Disconnect</Text>
-              </TouchableOpacity>
+              {isConnecting ? (
+                <ActivityIndicator color={colors.warning} />
+              ) : (
+                <View style={styles.actions}>
+                  {!connectedPrinter && (
+                    <TouchableOpacity
+                      style={styles.connectPill}
+                      onPress={() => handleConnect(displayPrinter)}
+                      disabled={!available}
+                    >
+                      <Text style={styles.connectPillText}>ပြန်ချိတ်မယ်</Text>
+                    </TouchableOpacity>
+                  )}
+                  <TouchableOpacity style={styles.disconnectButton} onPress={handleDisconnect} activeOpacity={0.8}>
+                    <Text style={styles.disconnectText}>{connectedPrinter ? 'Disconnect' : 'ဖယ်မယ်'}</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
             </View>
           ) : (
             <Text style={styles.statusText}>Printer ချိတ်ဆက်ထားခြင်းမရှိသေးပါ</Text>
@@ -422,10 +447,12 @@ const styles = StyleSheet.create({
     borderColor: '#bbf7d0',
     backgroundColor: '#f0fdf4',
   },
+  actions: { gap: 8, alignItems: 'center' },
+  connectingBox: { backgroundColor: colors.warningSoft, borderColor: colors.warning },
+  offlineBox: { backgroundColor: '#fff7f7', borderColor: '#fecaca' },
   connectedLabel: {
     fontSize: 11.5,
     fontWeight: '700',
-    color: '#16a34a',
   },
   connectedName: {
     fontSize: 14.5,

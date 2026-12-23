@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import * as SecureStore from 'expo-secure-store';
 
-const TOKEN_KEY = 'authToken';
+import { AUTH_TOKEN_KEY } from '../config';
 
 interface AuthState {
   token: string | null;
@@ -24,7 +24,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   // Restore the token saved from the last session so native screens work before the WebView syncs
   hydrate: async () => {
     try {
-      const saved = await SecureStore.getItemAsync(TOKEN_KEY);
+      const saved = await SecureStore.getItemAsync(AUTH_TOKEN_KEY);
       // A token synced from the WebView while we were reading wins over the saved one
       if (saved && !get().token) {
         set({ token: saved, isAuthenticated: true });
@@ -43,8 +43,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       isAuthenticated: !!token,
     });
     const persist = token
-      ? SecureStore.setItemAsync(TOKEN_KEY, token)
-      : SecureStore.deleteItemAsync(TOKEN_KEY);
+      ? SecureStore.setItemAsync(AUTH_TOKEN_KEY, token)
+      : SecureStore.deleteItemAsync(AUTH_TOKEN_KEY);
     persist.catch((err) => console.warn('Failed to persist auth token:', err));
   },
 

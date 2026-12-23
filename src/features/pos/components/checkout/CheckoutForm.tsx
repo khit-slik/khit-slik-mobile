@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Keyboard,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -17,6 +16,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import AppModal from '../../../../components/AppModal';
 import { fetchSalesChannels } from '../../../../services/pos/posApi';
 import type { CreditPersona } from '../../../../services/pos/types';
 import { useCart, useCartTotals } from '../../../../store/cartStore';
@@ -577,14 +577,14 @@ export default function CheckoutForm({ title, submitLabel, onSubmit, onClose: cl
         onClose={() => setIsCalculatorOpen(false)}
       />
 
-      <Modal visible={isSubmitting} transparent animationType="fade" statusBarTranslucent>
+      <AppModal visible={isSubmitting} transparent animationType="fade" statusBarTranslucent>
         <View style={styles.processingBackdrop}>
           <View style={styles.processingCard}>
             <ActivityIndicator size="large" color={colors.primary} />
             <Text style={styles.processingText}>လုပ်ဆောင်နေပါသည်...</Text>
           </View>
         </View>
-      </Modal>
+      </AppModal>
     </SafeAreaView>
   );
 }

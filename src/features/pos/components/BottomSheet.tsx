@@ -3,7 +3,6 @@ import {
   Keyboard,
   KeyboardAvoidingView,
   LayoutChangeEvent,
-  Modal,
   Platform,
   Pressable,
   StyleSheet,
@@ -14,7 +13,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import Toast from '../../../components/Toast';
+import AppModal from '../../../components/AppModal';
 import { colors } from '../theme';
 
 interface Props {
@@ -89,7 +88,7 @@ export default function BottomSheet({
   const compact = keyboardVisible && availableHeight > 0 && availableHeight < COMPACT_AVAILABLE_HEIGHT;
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={handleClose} statusBarTranslucent>
+    <AppModal visible={visible} transparent animationType="slide" onRequestClose={handleClose} statusBarTranslucent>
       <KeyboardAvoidingView
         style={[styles.backdrop, { paddingTop: topInset }]}
         behavior="padding"
@@ -119,10 +118,8 @@ export default function BottomSheet({
           <View style={styles.body}>{children}</View>
           {footer ? <View style={styles.footer}>{footer}</View> : null}
         </View>
-        {/* Modals cover the root toast on Android, so the sheet shows its own */}
-        <Toast />
       </KeyboardAvoidingView>
-    </Modal>
+    </AppModal>
   );
 }
 

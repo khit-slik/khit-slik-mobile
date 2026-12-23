@@ -23,15 +23,15 @@ index d86e4f5..f5e7c50 100644
 +def safeExtGet(prop, fallback) {
 +    rootProject.ext.has(prop) ? rootProject.ext.get(prop) : fallback
  }
- 
+
  apply plugin: 'com.android.library'
- 
+
  android {
 -    compileSdkVersion 27
 -    buildToolsVersion "27.0.3"
 +    namespace "cn.jystudio.bluetooth"
 +    compileSdkVersion safeExtGet('compileSdkVersion', 34)
- 
+
      defaultConfig {
 -        minSdkVersion 16
 -        targetSdkVersion 24
@@ -43,7 +43,7 @@ index d86e4f5..f5e7c50 100644
 @@ -39,22 +24,10 @@ android {
      }
  }
- 
+
 -repositories {
 -    jcenter { url "http://jcenter.bintray.com/" }
 -    maven {url "http://repo.spring.io/plugins-release/"}
@@ -69,8 +69,180 @@ index d86e4f5..f5e7c50 100644
 +    implementation "com.google.zxing:core:3.5.3"
  }
 \ No newline at end of file
+diff --git a/node_modules/react-native-bluetooth-escpos-printer/android/src/main/java/cn/jystudio/bluetooth/BluetoothService.java b/node_modules/react-native-bluetooth-escpos-printer/android/src/main/java/cn/jystudio/bluetooth/BluetoothService.java
+index d048d04..5d3396c 100644
+--- a/node_modules/react-native-bluetooth-escpos-printer/android/src/main/java/cn/jystudio/bluetooth/BluetoothService.java
++++ b/node_modules/react-native-bluetooth-escpos-printer/android/src/main/java/cn/jystudio/bluetooth/BluetoothService.java
+@@ -57,7 +57,7 @@ public class BluetoothService {
+
+     public static String ErrorMessage = "No_Error_Message";
+
+-    private static List<BluetoothServiceStateObserver> observers = new ArrayList<BluetoothServiceStateObserver>();
++    private final List<BluetoothServiceStateObserver> observers = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+     /**
+      * Constructor. Prepares a new BTPrinter session.
+@@ -145,10 +145,31 @@ public class BluetoothService {
+      * Stop all threads
+      */
+     public synchronized void stop() {
+-        if (mConnectedThread != null) {
+-            mConnectedThread.cancel();
+-            mConnectedThread = null;
+-        }
++        ConnectedThread old = mConnectedThread;
++        mConnectedThread = null;
++        mState = STATE_NONE;
++        if (old != null) old.cancel();
++    }
++
++    public synchronized String connectedAddress() {
++        if (mState != STATE_CONNECTED || mConnectedThread == null) return null;
++        BluetoothDevice current = mConnectedThread.bluetoothDevice();
++        return current == null ? null : current.getAddress();
++    }
++
++    public synchronized void adapterDisabled() {
++        if (mConnectedThread != null) ended(mConnectedThread);
++    }
++
++    // A cancelled reader can wake up after a different socket (even the same MAC) connected.
++    // Only the current owner may publish a transition, and only once.
++    private synchronized void ended(ConnectedThread source) {
++        if (source != mConnectedThread) return;
++        boolean wasConnected = mState == STATE_CONNECTED;
++        Map<String, Object> details = new HashMap<>();
++        details.put(DEVICE_ADDRESS, source.mmDevice.getAddress());
++        stop();
++        infoObervers(wasConnected ? MESSAGE_CONNECTION_LOST : MESSAGE_UNABLE_CONNECT, details);
+     }
+
+     /**
+@@ -168,29 +189,13 @@ public class BluetoothService {
+         r.write(out);
+     }
+
+-    /**
+-     * Indicate that the connection attempt failed.
+-     */
+-    private void connectionFailed() {
+-        setState(STATE_NONE, null);
+-        infoObervers(MESSAGE_UNABLE_CONNECT, null);
+-    }
+-
+-    /**
+-     * Indicate that the connection was lost and notify the UI Activity.
+-     */
+-    private void connectionLost() {
+-        setState(STATE_NONE, null);
+-        infoObervers(MESSAGE_CONNECTION_LOST, null);
+-    }
+-
+     /**
+      * This thread runs during a connection with a remote device.
+      * It handles all incoming and outgoing transmissions.
+      */
+     private class ConnectedThread extends Thread {
+         private final BluetoothDevice mmDevice;
+-        private  BluetoothSocket mmSocket;
++        private volatile BluetoothSocket mmSocket;
+         private  InputStream mmInStream;
+         private  OutputStream mmOutStream;
+
+@@ -200,6 +205,17 @@ public class BluetoothService {
+
+         @Override
+         public void run() {
++            try {
++                runSocket();
++            } catch (RuntimeException error) {
++                Log.e(TAG, "Bluetooth unavailable", error);
++            } finally {
++                ended(this);
++                cancel();
++            }
++        }
++
++        private void runSocket() {
+             Log.i(TAG, "BEGIN mConnectThread");
+             setName("ConnectThread");
+             Map<String, Object> bundle = new HashMap<String, Object>();
+@@ -231,11 +247,13 @@ public class BluetoothService {
+                 }
+                 if (tmp == null) {
+                     Log.e(TAG, "create() failed: Socket NULL.");
+-                    connectionFailed();
+                     return;
+                 }
+             }
+             mmSocket = tmp;
++            synchronized (BluetoothService.this) {
++                if (this != mConnectedThread) return;
++            }
+
+             // Make a connection to the BluetoothSocket
+             try {
+@@ -244,7 +262,6 @@ public class BluetoothService {
+                 mmSocket.connect();
+             } catch (Exception e) {
+                 e.printStackTrace();
+-                connectionFailed();
+                 // Close the socket
+                 try {
+                     mmSocket.close();
+@@ -265,6 +282,7 @@ public class BluetoothService {
+                 tmpOut = mmSocket.getOutputStream();
+             } catch (IOException e) {
+                 Log.e(TAG, "temp sockets not created", e);
++                return;
+             }
+
+             mmInStream = tmpIn;
+@@ -272,7 +290,10 @@ public class BluetoothService {
+
+             bundle.put(DEVICE_NAME, mmDevice.getName());
+             bundle.put(DEVICE_ADDRESS,mmDevice.getAddress());
+-            setState(STATE_CONNECTED, bundle);
++            synchronized (BluetoothService.this) {
++                if (this != mConnectedThread) return;
++                setState(STATE_CONNECTED, bundle);
++            }
+
+             Log.i(TAG, "Connected");
+             int bytes;
+@@ -290,12 +311,10 @@ public class BluetoothService {
+                         infoObervers(MESSAGE_READ, bundle);
+                     } else {
+                         Log.e(TAG, "disconnected");
+-                        connectionLost();
+                         break;
+                     }
+                 } catch (IOException e) {
+                     Log.e(TAG, "disconnected", e);
+-                    connectionLost();
+                     break;
+                 }
+             }
+@@ -322,6 +341,7 @@ public class BluetoothService {
+                 infoObervers(MESSAGE_WRITE, bundle);
+             } catch (IOException e) {
+                 Log.e(TAG, "Exception during write", e);
++                ended(this);
+             }
+         }
+
+@@ -335,8 +355,7 @@ public class BluetoothService {
+
+         public void cancel() {
+             try {
+-                mmSocket.close();
+-                connectionLost();
++                if (mmSocket != null) mmSocket.close();
+             } catch (IOException e) {
+                 Log.e(TAG, "close() of connect socket failed", e);
+             }
 diff --git a/node_modules/react-native-bluetooth-escpos-printer/android/src/main/java/cn/jystudio/bluetooth/RNBluetoothManagerModule.java b/node_modules/react-native-bluetooth-escpos-printer/android/src/main/java/cn/jystudio/bluetooth/RNBluetoothManagerModule.java
-index dd5d33e..ddc93f2 100644
+index dd5d33e..183023b 100644
 --- a/node_modules/react-native-bluetooth-escpos-printer/android/src/main/java/cn/jystudio/bluetooth/RNBluetoothManagerModule.java
 +++ b/node_modules/react-native-bluetooth-escpos-printer/android/src/main/java/cn/jystudio/bluetooth/RNBluetoothManagerModule.java
 @@ -10,8 +10,8 @@ import android.content.Intent;
@@ -84,7 +256,88 @@ index dd5d33e..ddc93f2 100644
  import android.util.Log;
  import android.widget.Toast;
  import com.facebook.react.bridge.*;
-@@ -263,7 +263,9 @@ public class RNBluetoothManagerModule extends ReactContextBaseJavaModule
+@@ -60,7 +60,7 @@ public class RNBluetoothManagerModule extends ReactContextBaseJavaModule
+     // Return Intent extra
+     public static String EXTRA_DEVICE_ADDRESS = "device_address";
+
+-    private static final Map<String, Promise> promiseMap = Collections.synchronizedMap(new HashMap<String, Promise>());
++    private final Map<String, Promise> promiseMap = Collections.synchronizedMap(new HashMap<String, Promise>());
+     private static final String PROMISE_ENABLE_BT = "ENABLE_BT";
+     private static final String PROMISE_SCAN = "SCAN";
+     private static final String PROMISE_CONNECT = "CONNECT";
+@@ -83,9 +83,41 @@ public class RNBluetoothManagerModule extends ReactContextBaseJavaModule
+         // Register for broadcasts when a device is discovered
+         IntentFilter filter = new IntentFilter(BluetoothDevice.ACTION_FOUND);
+         filter.addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED);
++        filter.addAction(BluetoothAdapter.ACTION_STATE_CHANGED);
+         this.reactContext.registerReceiver(discoverReceiver, filter);
+     }
+
++    @Override
++    public void invalidate() {
++        reactContext.unregisterReceiver(discoverReceiver);
++        reactContext.removeActivityEventListener(this);
++        mService.removeStateObserver(this);
++        mService.stop();
++        promiseMap.clear();
++        super.invalidate();
++    }
++
++    @ReactMethod
++    public void disconnect(final Promise promise) {
++        synchronized (mService) {
++            mService.stop();
++            Promise pending = promiseMap.remove(PROMISE_CONNECT);
++            if (pending != null) pending.reject("CANCELLED", "Connection cancelled");
++        }
++        promise.resolve(null);
++    }
++
++    // Read the actual RFCOMM state without sending printer commands or starting discovery.
++    @ReactMethod
++    public void getConnectedAddress(final Promise promise) {
++        try {
++            BluetoothAdapter adapter = getBluetoothAdapter();
++            promise.resolve(adapter != null && adapter.isEnabled() ? mService.connectedAddress() : null);
++        } catch (SecurityException e) {
++            promise.reject("BLUETOOTH_PERMISSION", e);
++        }
++    }
++
+     @Override
+     public
+     @Nullable
+@@ -210,12 +242,23 @@ public class RNBluetoothManagerModule extends ReactContextBaseJavaModule
+     @ReactMethod
+     public void connect(String address, final Promise promise) {
+         BluetoothAdapter adapter = this.getBluetoothAdapter();
+-        if (adapter!=null && adapter.isEnabled()) {
+-            BluetoothDevice device = adapter.getRemoteDevice(address);
+-            promiseMap.put(PROMISE_CONNECT, promise);
+-            mService.connect(device);
+-        } else {
+-            promise.reject("BT NOT ENABLED");
++        synchronized (mService) {
++            if (promiseMap.containsKey(PROMISE_CONNECT)) {
++                promise.reject("CONNECT_BUSY", "Connection in progress");
++                return;
++            }
++            try {
++                if (adapter == null || !adapter.isEnabled()) {
++                    promise.reject("BT_OFF", "BT NOT ENABLED");
++                    return;
++                }
++                BluetoothDevice device = adapter.getRemoteDevice(address);
++                promiseMap.put(PROMISE_CONNECT, promise);
++                mService.connect(device);
++            } catch (RuntimeException e) {
++                promiseMap.remove(PROMISE_CONNECT);
++                promise.reject("CONNECT_FAILED", e);
++            }
+         }
+
+     }
+@@ -263,7 +306,9 @@ public class RNBluetoothManagerModule extends ReactContextBaseJavaModule
          switch (requestCode) {
              case REQUEST_CONNECT_DEVICE: {
                  // When DeviceListActivity returns with a device to connect
@@ -95,3 +348,98 @@ index dd5d33e..ddc93f2 100644
                      // Get the device MAC address
                      String address = data.getExtras().getString(
                              EXTRA_DEVICE_ADDRESS);
+@@ -349,7 +394,12 @@ public class RNBluetoothManagerModule extends ReactContextBaseJavaModule
+             String action = intent.getAction();
+             Log.d(TAG, "on receive:" + action);
+             // When discovery finds a device
+-            if (BluetoothDevice.ACTION_FOUND.equals(action)) {
++            if (BluetoothAdapter.ACTION_STATE_CHANGED.equals(action)) {
++                int state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR);
++                if (state == BluetoothAdapter.STATE_TURNING_OFF || state == BluetoothAdapter.STATE_OFF) {
++                    mService.adapterDisabled();
++                }
++            } else if (BluetoothDevice.ACTION_FOUND.equals(action)) {
+                 // Get the BluetoothDevice object from the Intent
+                 BluetoothDevice device = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
+                 if (device.getBondState() != BluetoothDevice.BOND_BONDED) {
+@@ -416,13 +466,9 @@ public class RNBluetoothManagerModule extends ReactContextBaseJavaModule
+                 break;
+             }
+             case MESSAGE_CONNECTION_LOST: {
+-                //Connection lost should not be the connect result.
+-               // Promise p = promiseMap.remove(PROMISE_CONNECT);
+-               // if (p == null) {
+-                    emitRNEvent(EVENT_CONNECTION_LOST, null);
+-               // } else {
+-                 //   p.reject("Device connection was lost");
+-                //}
++                WritableMap params = Arguments.createMap();
++                params.putString("address", (String) bundle.get(BluetoothService.DEVICE_ADDRESS));
++                emitRNEvent(EVENT_CONNECTION_LOST, params);
+                 break;
+             }
+             case MESSAGE_UNABLE_CONNECT: {     //无法连接设备
+diff --git a/node_modules/react-native-bluetooth-escpos-printer/android/src/main/java/cn/jystudio/bluetooth/escpos/command/sdk/PrintPicture.java b/node_modules/react-native-bluetooth-escpos-printer/android/src/main/java/cn/jystudio/bluetooth/escpos/command/sdk/PrintPicture.java
+index 269d160..0c03eda 100644
+--- a/node_modules/react-native-bluetooth-escpos-printer/android/src/main/java/cn/jystudio/bluetooth/escpos/command/sdk/PrintPicture.java
++++ b/node_modules/react-native-bluetooth-escpos-printer/android/src/main/java/cn/jystudio/bluetooth/escpos/command/sdk/PrintPicture.java
+@@ -182,7 +182,59 @@ public class PrintPicture {
+
+     }
+
++    // Keep each GS v 0 command below 7 KiB at 576 dots. The printer advances
++    // by the raster height, so a white band needs only one zero byte per row.
++    private static final int BAND_ROWS = 96;
++    private static final int MIN_WHITE_ROWS = 24;
++
++    private static void writeBands(java.io.ByteArrayOutputStream out, byte[] pixels,
++                                   int stride, int start, int end, boolean white) {
++        int bytesPerRow = white ? 1 : stride;
++        for (int row = start; row < end; row += BAND_ROWS) {
++            int rows = Math.min(BAND_ROWS, end - row);
++            out.write(0x1d);
++            out.write('v');
++            out.write('0');
++            out.write(0); // normal size
++            out.write(bytesPerRow);
++            out.write(bytesPerRow >> 8);
++            out.write(rows);
++            out.write(0);
++            out.write(pixels, row * stride, rows * bytesPerRow);
++        }
++    }
++
++    private static byte[] receiptBands(byte[] src, int stride) {
++        // Use the original bit order and thresholded pixels. Keep short gaps
++        // inside their bands so ordinary line spacing doesn't add commands.
++        byte[] pixels = pixToEscRastBitImageCmd(src);
++        int height = pixels.length / stride;
++        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream(
++                pixels.length + 8 * ((height + BAND_ROWS - 1) / BAND_ROWS));
++        int start = 0;
++        int whiteStart = 0;
++        for (int row = 0; row <= height; row++) {
++            if (row < height) {
++                int i = row * stride;
++                int end = i + stride;
++                while (i < end && pixels[i] == 0) i++;
++                if (i == end) continue;
++            }
++            if (row - whiteStart >= MIN_WHITE_ROWS) {
++                writeBands(out, pixels, stride, start, whiteStart, false);
++                writeBands(out, pixels, stride, whiteStart, row, true);
++                start = row;
++            }
++            whiteStart = row + 1;
++        }
++        writeBands(out, pixels, stride, start, height, false);
++        return out.toByteArray();
++    }
++
+     public static byte[] eachLinePixToCmd(byte[] src, int nWidth, int nMode) {
++        if (nWidth == 576 && nMode == 0) {
++            return receiptBands(src, nWidth / 8);
++        }
+         int nHeight = src.length / nWidth;
+         int nBytesPerLine = nWidth / 8;
+         byte[] data = new byte[nHeight * (8 + nBytesPerLine)];

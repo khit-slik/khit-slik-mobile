@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { WebView } from 'react-native-webview';
 
+import AppModal from '../../components/AppModal';
 import { WEB_APP_URL } from '../../config';
 import { colors } from '../pos/theme';
 import { buildPlayerHtml } from './playerHtml';
@@ -33,7 +34,7 @@ export default function TutorialVideoSheet({ videos, onClose }: Props) {
   const playerHeight = Math.round((cardWidth * 9) / 16) + CONTROL_BAR_HEIGHT;
 
   return (
-    <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
+    <AppModal visible transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
       <View style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <View style={styles.card}>
@@ -89,7 +90,7 @@ export default function TutorialVideoSheet({ videos, onClose }: Props) {
           )}
         </View>
       </View>
-    </Modal>
+    </AppModal>
   );
 }
 
