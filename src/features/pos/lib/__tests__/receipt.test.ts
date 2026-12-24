@@ -1,3 +1,4 @@
+import { freightLabel, focShipping } from '../../../../services/freight';
 import type { PosProduct, ShopSettings } from '../../../../services/pos/types';
 import type { CompletedSale } from '../../../../store/cartStore';
 import { PAYMENT_METHODS } from '../paymentMethods';
@@ -31,7 +32,7 @@ const sale = (overrides: Partial<CompletedSale> = {}): CompletedSale => {
     order: { _id: 'o1', orderNumber: 'ORD-2026-10-23-000042', receiptOrderSequence: 1 },
     items,
     // 5 x 900 + 2 x 333 = 5166
-    totals: computeTotals({ items, priceMode: 'normal', discountPercent: 0 }),
+    totals: computeTotals({ items, discountAmount: 0 }),
     paymentType: 'paid',
     paymentMethod: PAYMENT_METHODS.CASH,
     paidAmount: 6000,
@@ -73,7 +74,10 @@ describe('toReceiptData', () => {
       ],
       subtotal: 5166,
       discount: 0,
-      discountPercent: 0,
+      extraCharge: 0,
+      freightStatus: null,
+      freightAmount: 0,
+      isFoc: false,
       markup: 0,
       netTotal: 5166,
       paidAmount: 6000,
@@ -90,6 +94,18 @@ describe('toReceiptData', () => {
     expect(receipt.receiptOrderSequence).toBeUndefined();
     expect(receipt.sequenceNumber).toBeUndefined();
     expect(receipt.showOrderSignatures).toBe(true);
+  });
+
+  it('keeps the customer name and phone without printing a missing address', () => {
+    const receipt = toReceiptData(sale({
+      customer: {
+        _id: 'cp1', name: 'U Ba', phone: '09123456', region: 'yangon', township: null,
+        blacklist: false, blacklistReason: null, blacklistDate: null, createdAt: '', updatedAt: '',
+      },
+    }));
+    expect(receipt.customerName).toBe('U Ba');
+    expect(receipt.customerPhone).toBe('09123456');
+    expect(receipt.customerAddress).toBeUndefined();
   });
 
   it('shows what is still owed on credit sales', () => {
@@ -123,13 +139,13 @@ describe('toReceiptData', () => {
   it('carries discounts and historical legacy markups', () => {
     const items = sale().items;
     const discounted = toReceiptData(
-      sale({ totals: computeTotals({ items, priceMode: 'discount', discountPercent: 10 }) }),
+      sale({ totals: computeTotals({ items, discountAmount: 517 }) }),
     );
     expect(discounted).toMatchObject({ subtotal: 5166, discount: 517, netTotal: 4649 });
-    expect(discounted.discountPercent).toBeCloseTo(10.0077, 3);
+    expect(discounted).not.toHaveProperty('discountPercent');
 
     const markedUp = toReceiptData(
-      sale({ totals: computeTotals({ items, priceMode: 'normal', discountPercent: 0, legacyMarkup: 300 }) }),
+      sale({ totals: computeTotals({ items, discountAmount: 0, legacyMarkup: 300 }) }),
     );
     expect(markedUp).toMatchObject({ markup: 300, netTotal: 5466 });
   });
@@ -137,7 +153,7 @@ describe('toReceiptData', () => {
   it('carries delivery fees separately on a native sale', () => {
     const original = sale();
     const totals = computeTotals({
-      items: original.items, priceMode: 'normal', discountPercent: 0, deliveryFee: 2000,
+      items: original.items, discountAmount: 0, deliveryFee: 2000,
     });
     expect(toReceiptData(sale({ totals }))).toMatchObject({
       subtotal: 5166, deliveryFee: 2000, markup: 0, netTotal: 7166,
@@ -248,7 +264,7 @@ describe('fromWebVoucher', () => {
     date: new Date(2026, 9, 24, 15, 30).toISOString(),
     items: [{ name: 'Brake Pad', code: 'BP-1', qty: 2, price: 1500 }],
     subtotal: 3000,
-    discountPercent: 10,
+    extraCharge: 0,
     discountAmount: 300,
     total: 2700,
     paidAmount: 1000,
@@ -263,6 +279,25 @@ describe('fromWebVoucher', () => {
     customerPhone: '09-5',
   };
 
+  it('keeps freight separate from markup and prints zero distinctly from collect', () => {
+    const r = fromWebVoucher({ ...voucher, freightStatus: 'prepaid', freightAmount: 4000, total: 6700 });
+    expect(r.markup).toBe(0);
+    expect(freightLabel(r)).toBe('ရှင်းပြီး +4,000 ကျပ်');
+    expect(freightLabel({ ...r, freightAmount: 0 })).toBe('ရှင်းပြီး 0 ကျပ်');
+    expect(freightLabel({ ...r, freightStatus: 'collect' })).toBe('ကုန်ကြွေး');
+    expect(freightLabel({})).toBe('');
+  });
+
+  it('shows only new FOC shipping without altering payment or balance', () => {
+    const gift = { ...voucher, total: 6000, discountAmount: 0, deliveryFee: 3000 };
+    const options = { paymentMethod: 'foc' };
+    expect(focShipping(fromWebVoucher(gift, options))).toBe(0);
+    expect(focShipping(fromWebVoucher({ ...gift, freightStatus: null }, options))).toBe(3000);
+    const r = fromWebVoucher({ ...gift, freightStatus: 'prepaid', freightAmount: 4000 }, options);
+    expect(focShipping(r)).toBe(7000);
+    expect(r).toMatchObject({ paidAmount: 0, dueAmount: 0, changeAmount: 0, markup: 0 });
+  });
+
   it('keeps the sales channel on web reprints', () => {
     expect(fromWebVoucher({ ...voucher, salesChannel: 'Shop' }).salesChannel).toBe('Shop');
   });
@@ -274,7 +309,7 @@ describe('fromWebVoucher', () => {
       paymentType: 'Cashdown (KBZPay)',
       items: [{ name: 'Brake Pad', code: 'BP-1', quantity: 2, price: 1500, subTotal: 3000 }],
       discount: 300,
-      discountPercent: 10,
+      extraCharge: 0,
       markup: 0,
       netTotal: 2700,
       paidAmount: 1000,
@@ -314,6 +349,14 @@ describe('fromWebVoucher', () => {
       paidAmount: 0,
       dueAmount: 0,
     });
+  });
+
+  it('prints the fee separately on both native and web reprints', () => {
+    const totals = computeTotals({ items: sale().items, discountAmount: 500, extraCharge: 200, deliveryFee: 300 });
+    expect(toReceiptData(sale({ totals }))).toMatchObject({ discount: 500, extraCharge: 200, markup: 0, netTotal: 5166 });
+    expect(fromWebVoucher({
+      ...voucher, subtotal: 100000, discountAmount: 5000, extraCharge: 2000, deliveryFee: 3000, total: 101000,
+    })).toMatchObject({ discount: 5000, extraCharge: 2000, deliveryFee: 3000, markup: 1000, netTotal: 101000 });
   });
 
   it('reads a total above the adjusted subtotal as a markup', () => {

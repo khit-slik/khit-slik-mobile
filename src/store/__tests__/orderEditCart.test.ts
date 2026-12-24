@@ -61,8 +61,8 @@ describe('order edit cart', () => {
     const state = store();
     const totals = computeTotals({
       items: state.items,
-      priceMode: state.priceMode,
-      discountPercent: state.discountPercent,
+      extraCharge: state.extraCharge,
+      discountAmount: state.discountAmount,
       legacyMarkup: state.legacyMarkup,
       inheritedTax: state.inheritedTax,
       deliveryFee: state.deliveryFee,
@@ -94,4 +94,13 @@ describe('order edit cart', () => {
     expect(store().items).toEqual([]);
     expect(store().lastSale).toBe(sale);
   });
+});
+
+it('preserves markup and freight independently when the quantity changes', () => {
+  const draft = orderToDraft({ ...order, freightStatus: 'prepaid', freightAmount: 4000, finalAmount: 6100 },
+    new Map([['oil', oil]])).draft;
+  store().startEdit(draft);
+  expect(store().legacyMarkup).toBe(200);
+  store().setQty('oil', 1);
+  expect(computeTotals(store())).toMatchObject({ total: 5150, freightAmount: 4000, markupAmount: 200 });
 });

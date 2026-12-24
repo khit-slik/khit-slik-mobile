@@ -1,3 +1,4 @@
+import { Freight, readFreight } from '../../../services/freight';
 import type { ReceiptData } from '../../../services/receiptCaptureService';
 import type { ShopSettings } from '../../../services/pos/types';
 import type { CompletedSale } from '../../../store/cartStore';
@@ -67,7 +68,12 @@ export const toReceiptData = (
 ): ReceiptData => {
   const { order, items, totals, paidAmount, customer, note, completedAt } = sale;
 
+  const foc = sale.paymentType === 'foc' || isFoc(sale.paymentMethod);
+  const freight = order.freightStatus !== undefined ? order : totals;
   return {
+    isFoc: foc,
+    freightStatus: freight.freightStatus,
+    freightAmount: readFreight(freight).freightAmount,
     salesChannel: order.salesChannel,
     invoiceNo: order.orderNumber || order._id,
     date: formatReceiptDate(completedAt),
@@ -88,14 +94,14 @@ export const toReceiptData = (
     }),
     subtotal: totals.subtotal,
     discount: totals.discountAmount,
-    discountPercent: totals.subtotal > 0 ? (totals.discountAmount / totals.subtotal) * 100 : 0,
+    extraCharge: totals.extraCharge,
     markup: totals.markupAmount,
     ...(sale.tax ? { tax: sale.tax } : {}),
     deliveryFee: totals.deliveryFee || undefined,
     netTotal: totals.total,
     paidAmount,
-    changeAmount: sale.paymentType === 'foc' || isFoc(sale.paymentMethod) ? 0 : getChangeAmount(paidAmount, totals.total),
-    dueAmount: sale.paymentType === 'foc' || isFoc(sale.paymentMethod) ? 0 : Math.max(0, totals.total - paidAmount),
+    changeAmount: foc ? 0 : getChangeAmount(paidAmount, totals.total),
+    dueAmount: foc ? 0 : Math.max(0, totals.total - paidAmount),
     cashierName: cashierName || undefined,
     note: note.trim() || undefined,
     receiptOrderSequence: order.receiptOrderSequence,
@@ -105,12 +111,12 @@ export const toReceiptData = (
 };
 
 // The voucher the web app builds for printing (VoucherReceiptData in its VoucherContent.tsx)
-export interface WebVoucher {
+export interface WebVoucher extends Freight {
   invoiceNumber: string;
   date: string;
   items: { name: string; code?: string; qty: number; price: number }[];
   subtotal: number;
-  discountPercent?: number;
+  extraCharge?: number;
   discountAmount?: number;
   total: number;
   paidAmount?: number;
@@ -150,11 +156,15 @@ export const fromWebVoucher = (
   const deliveryFee = voucher.deliveryFee || 0;
   const tax = voucher.tax || 0;
   const netTotal = voucher.total || 0;
+  const excess = netTotal - (subtotal - discount + (voucher.extraCharge || 0) + serviceCharge + deliveryFee + tax + (foc ? 0 : readFreight(voucher).freightAmount));
   const paidAmount = foc ? 0 : voucher.paidAmount;
   const date = new Date(voucher.date);
   const showOrderSignatures = voucher.isRegularOrder !== false;
 
   return {
+    isFoc: foc,
+    freightStatus: voucher.freightStatus,
+    freightAmount: readFreight(voucher).freightAmount,
     salesChannel: voucher.salesChannel,
     invoiceNo: voucher.invoiceNumber,
     date: Number.isNaN(date.getTime()) ? voucher.date : formatReceiptDate(voucher.date),
@@ -168,9 +178,9 @@ export const fromWebVoucher = (
     }),
     subtotal,
     discount,
-    discountPercent: subtotal > 0 ? (discount / subtotal) * 100 : 0,
+    extraCharge: voucher.extraCharge || 0,
     // Orders don't store a markup; it's whatever the total is above subtotal less discount plus charges
-    markup: Math.max(0, netTotal - (subtotal - discount + serviceCharge + deliveryFee + tax)),
+    markup: excess >= 1 ? Math.round(excess * 100) / 100 : 0,
     serviceCharge,
     deliveryFee: deliveryFee || undefined,
     tax,

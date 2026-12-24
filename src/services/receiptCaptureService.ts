@@ -1,3 +1,4 @@
+import type { Freight } from './freight';
 export interface ReceiptItem {
   name: string;
   code?: string;
@@ -6,7 +7,8 @@ export interface ReceiptItem {
   subTotal: number;
 }
 
-export interface ReceiptData {
+export interface ReceiptData extends Freight {
+  isFoc?: boolean;
   invoiceNo: string;
   salesChannel?: string;
   date: string;
@@ -17,7 +19,7 @@ export interface ReceiptData {
   items: ReceiptItem[];
   subtotal: number;
   discount?: number;
-  discountPercent?: number;
+  extraCharge?: number;
   markup?: number;
   serviceCharge?: number;
   deliveryFee?: number;

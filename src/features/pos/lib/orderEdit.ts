@@ -1,3 +1,4 @@
+import { FreightStatus, readFreight } from '../../../services/freight';
 import type { OrderLine, PersonRef, PosOrderDetail, PosProduct, UpdateOrderRequest } from '../../../services/pos/types';
 import type { OriginalQuantities } from './cart';
 import {
@@ -11,15 +12,15 @@ import {
   resolvePaymentMode,
 } from './checkout';
 import { fromApiPaymentMethod, isCod, PAYMENT_METHODS, PaymentMethod } from './paymentMethods';
-import { CartItem, getSafeQty, getUnitPrice, PriceMode } from './pricing';
+import { CartItem, getSafeQty, getUnitPrice } from './pricing';
 
 // Everything the cart needs to pick up a saved order where it was left
 export interface OrderEditDraft {
   order: PosOrderDetail;
   items: CartItem[];
   originalQuantities: OriginalQuantities;
-  priceMode: PriceMode;
-  discountPercent: number;
+  extraCharge: number;
+  discountAmount: number;
   legacyMarkup: number;
   inheritedTax: number;
   paymentMode: PaymentMode | null;
@@ -29,6 +30,8 @@ export interface OrderEditDraft {
   creditPersonId: string;
   deliveryRegion: string;
   deliveryTownship: string;
+  freightStatus: FreightStatus;
+  freightAmount: number;
   deliveryFee: number;
   salesChannel: string;
   note: string;
@@ -112,7 +115,7 @@ const toCartProduct = (line: OrderLine, qty: number, fresh: PosProduct | undefin
   const soldPrice = line.unitPrice;
   if (fresh) {
     if (soldPrice == null || getUnitPrice(fresh, qty) === soldPrice) return fresh;
-    return { ...fresh, sellingPrice: soldPrice };
+    return { ...fresh, sellingPrice: soldPrice, wholesalePrices: [] };
   }
   // Couldn't load the product: keep what the order says, with no stock beyond what it already holds
   return {
@@ -125,29 +128,16 @@ const toCartProduct = (line: OrderLine, qty: number, fresh: PosProduct | undefin
   };
 };
 
-// Reconcile historical markup above saved checkout baseline (subTotal - discount + tax + deliveryFee).
-// Rounding residue (< 1 MMK) never generates an adjustment.
+// Keep all fixed amounts separate when re-opening a saved order.
 const toPricing = (order: PosOrderDetail, foc: boolean) => {
-  const subtotal = Number(order.subTotal) || 0;
-  const discount = Number(order.discount) || 0;
-  const tax = Math.max(0, Number(order.tax) || 0);
-  const deliveryFee = Math.max(0, Number(order.deliveryFee) || 0);
-  if (foc) {
-    return { priceMode: 'normal' as const, discountPercent: 0, legacyMarkup: 0, inheritedTax: 0 };
-  }
-  const baseline = Math.max(0, subtotal - discount) + tax + deliveryFee;
-  const excess = order.finalAmount == null ? 0 : Number(order.finalAmount) - baseline;
-  const legacyMarkup = excess >= 1 ? Math.round(excess) : 0;
-
-  if (subtotal > 0 && discount > 0) {
-    return {
-      priceMode: 'discount' as const,
-      discountPercent: (discount / subtotal) * 100,
-      legacyMarkup,
-      inheritedTax: tax,
-    };
-  }
-  return { priceMode: 'normal' as const, discountPercent: 0, legacyMarkup, inheritedTax: tax };
+  if (foc) return { discountAmount: 0, extraCharge: 0, legacyMarkup: 0, inheritedTax: 0 };
+  const discountAmount = order.discount || 0;
+  const extraCharge = order.extraCharge || 0;
+  const inheritedTax = order.tax || 0;
+  const baseline = (order.subTotal || 0) - discountAmount + extraCharge + inheritedTax + (order.deliveryFee || 0) + readFreight(order).freightAmount;
+  const excess = order.finalAmount == null ? 0 : order.finalAmount - baseline;
+  const legacyMarkup = excess >= 1 ? Math.round(excess * 100) / 100 : 0;
+  return { discountAmount, extraCharge, legacyMarkup, inheritedTax };
 };
 
 // Lines whose product is gone from the order (deleted inventory) are left out and counted
@@ -193,6 +183,7 @@ export const orderToDraft = (
       creditPersonId: getOrderCustomerId(order),
       deliveryRegion: order.deliveryRegion ?? '',
       deliveryTownship: order.deliveryTownship ?? '',
+      ...readFreight(order),
       deliveryFee: order.deliveryFee ?? 0,
       salesChannel: order.salesChannel ?? '',
       note: order.note || '',
@@ -208,7 +199,7 @@ export const buildUpdateOrderPayload = (input: CheckoutInput): UpdateOrderReques
   ...(resolvePaymentMode(input) === 'cashdown' && !input.cashdownPaymentPending
     ? { paidAmount: input.paidAmount }
     : {}),
-  ...(input.inheritedTax && input.inheritedTax > 0 ? { tax: input.inheritedTax } : {}),
+  ...(resolvePaymentMode(input) === 'foc' ? { tax: 0 } : input.inheritedTax ? { tax: input.inheritedTax } : {}),
   ordersProducts: input.items.map((item) => ({
     inventoryId: item.product._id,
     quantity: item.qty,

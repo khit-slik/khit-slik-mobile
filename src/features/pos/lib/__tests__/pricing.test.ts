@@ -1,7 +1,6 @@
 import type { PosProduct } from '../../../../services/pos/types';
 import {
   computeTotals,
-  discountPercentFromAmount,
   getChangeAmount,
   getLineTotal,
   getSafeQty,
@@ -84,33 +83,39 @@ describe('computeTotals', () => {
   ];
 
   it('normal price: total is the subtotal', () => {
-    expect(computeTotals({ items, priceMode: 'normal', discountPercent: 0 })).toEqual({
+    expect(computeTotals({ items, discountAmount: 0 })).toEqual({
       itemCount: 5,
       subtotal: 2999,
       discountAmount: 0,
+      extraCharge: 0,
+      freightStatus: null,
+      freightAmount: 0,
       markupAmount: 0,
       deliveryFee: 0,
       total: 2999,
     });
   });
 
-  it('discount: rounds the total and reports the difference', () => {
-    const totals = computeTotals({ items, priceMode: 'discount', discountPercent: 10 });
-    expect(totals.total).toBe(2699); // round(2699.1)
+  it('subtracts the exact MMK amount', () => {
+    const totals = computeTotals({ items, discountAmount: 300 });
+    expect(totals.total).toBe(2699);
     expect(totals.discountAmount).toBe(300);
   });
 
-  it('a 100% discount makes it free', () => {
-    const totals = computeTotals({ items, priceMode: 'discount', discountPercent: 100 });
+  it('a discount equal to subtotal makes it free', () => {
+    const totals = computeTotals({ items, discountAmount: 2999 });
     expect(totals.total).toBe(0);
     expect(totals.discountAmount).toBe(2999);
   });
 
   it('adds delivery, read-only legacyMarkup, and inheritedTax after the goods discount', () => {
     expect(
-      computeTotals({ items, priceMode: 'discount', discountPercent: 10, deliveryFee: 400 }),
+      computeTotals({ items, discountAmount: 300, deliveryFee: 400 }),
     ).toMatchObject({
       discountAmount: 300,
+      extraCharge: 0,
+      freightStatus: null,
+      freightAmount: 0,
       markupAmount: 0,
       deliveryFee: 400,
       total: 3099,
@@ -118,8 +123,7 @@ describe('computeTotals', () => {
     expect(
       computeTotals({
         items,
-        priceMode: 'normal',
-        discountPercent: 0,
+        discountAmount: 0,
         legacyMarkup: 500,
         inheritedTax: 200,
         deliveryFee: 400,
@@ -131,45 +135,23 @@ describe('computeTotals', () => {
     });
   });
 
-  it('ignores discountPercent in normal mode', () => {
-    expect(computeTotals({ items, priceMode: 'normal', discountPercent: 10 }).total).toBe(2999);
+  it('keeps flat charges fixed as quantities change', () => {
+    const buy = (qty: number) => computeTotals({ items: [{ ...items[0], qty }], discountAmount: 100, extraCharge: 250 });
+    for (const qty of [1, 3, 8]) expect(buy(qty).total).toBe(buy(qty).subtotal + 150);
   });
 
   it('an empty cart totals 0', () => {
-    expect(computeTotals({ items: [], priceMode: 'normal', discountPercent: 0 })).toEqual({
+    expect(computeTotals({ items: [], discountAmount: 0 })).toEqual({
       itemCount: 0,
       subtotal: 0,
       discountAmount: 0,
+      extraCharge: 0,
+      freightStatus: null,
+      freightAmount: 0,
       markupAmount: 0,
       deliveryFee: 0,
       total: 0,
     });
-  });
-});
-
-describe('discountPercentFromAmount', () => {
-  it('converts an amount to a percentage of the subtotal', () => {
-    expect(discountPercentFromAmount(250, 1000)).toBe(25);
-    expect(discountPercentFromAmount(1000, 1000)).toBe(100);
-  });
-
-  it('rejects amounts that cannot be applied', () => {
-    expect(discountPercentFromAmount(0, 1000)).toBeNull();
-    expect(discountPercentFromAmount(-5, 1000)).toBeNull();
-    expect(discountPercentFromAmount(1001, 1000)).toBeNull();
-    expect(discountPercentFromAmount(100, 0)).toBeNull();
-    expect(discountPercentFromAmount(NaN, 1000)).toBeNull();
-  });
-
-  it('an amount turned into a percentage takes exactly that amount off', () => {
-    const items = [
-      { product: product(), qty: 2 },
-      { product: product({ _id: 'p2', sellingPrice: 333 }), qty: 3 },
-    ];
-    const percent = discountPercentFromAmount(300, 2999) as number;
-    const totals = computeTotals({ items, priceMode: 'discount', discountPercent: percent });
-    expect(totals.discountAmount).toBe(300);
-    expect(totals.total).toBe(2699);
   });
 });
 

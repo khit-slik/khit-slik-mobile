@@ -169,3 +169,17 @@ describe('printerService payment details toggle & header', () => {
     }
   });
 });
+
+it.each([58, 80] as const)('prints FOC shipping outside payment details on %i mm paper', async (width) => {
+  jest.clearAllMocks();
+  await printerService.printTextReceipt({
+    ...sampleReceipt, isFoc: true, paymentType: 'အခမဲ့ (FOC)', paidAmount: 0, changeAmount: 0,
+    discount: 0, deliveryFee: 3000, freightStatus: 'prepaid', freightAmount: 4000,
+    netTotal: 27000, showPaymentDetails: false,
+  }, width);
+  const rows = (BluetoothEscposPrinter.printColumn as jest.Mock).mock.calls.map(call => call[2]);
+  expect(rows).toContainEqual(['Freight (prepaid):', '4,000']);
+  expect(rows).toContainEqual(['Delivery + freight:', '7,000']);
+  expect(rows).toContainEqual(['Item value (FOC):', '24,000']);
+  expect(rows.some(([label]) => label === 'Paid:' || label === 'Balance due:')).toBe(false);
+});

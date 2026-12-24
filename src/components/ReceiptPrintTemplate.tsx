@@ -1,3 +1,4 @@
+import { focShipping, freightLabel } from '../services/freight';
 import React, { useMemo } from 'react';
 import { StyleSheet, Text, TextProps, View } from 'react-native';
 
@@ -67,6 +68,7 @@ export default function ReceiptPrintTemplate({ receipt, paperWidth }: Props) {
   }, [is80mm]);
 
   const items = receipt.items || [];
+  const shipping = focShipping(receipt);
   const showPaymentDetails = receipt.showPaymentDetails ?? true;
   const sequenceLabel = formatReceiptSequence(receipt);
 
@@ -79,11 +81,6 @@ export default function ReceiptPrintTemplate({ receipt, paperWidth }: Props) {
   );
 
   const hasCustomer = !!(receipt.customerName || receipt.customerPhone);
-  const discountLabel =
-    receipt.discountPercent && receipt.discountPercent > 0
-      ? `လျှော့ဈေး (${Number(receipt.discountPercent.toFixed(2))}%)`
-      : 'လျှော့ဈေး';
-
   return (
     <View style={[styles.container, { width: is80mm ? 576 : 384, paddingBottom: is80mm ? 150 : 130 }]}>
       {/* 1. Compact boxed shop header matching the reference receipt */}
@@ -183,12 +180,20 @@ export default function ReceiptPrintTemplate({ receipt, paperWidth }: Props) {
       {/* 5. Subtotal and adjustments; rows that would be 0 are left out */}
       <View style={styles.summary}>
         {summaryRow('စုစုပေါင်း', amount(receipt.subtotal))}
-        {!!receipt.discount && receipt.discount > 0 && summaryRow(discountLabel, `-${amount(receipt.discount)}`)}
+        {!!receipt.discount && receipt.discount > 0 && summaryRow('လျှော့ဈေး', `-${amount(receipt.discount)}`)}
+        {!!receipt.extraCharge && receipt.extraCharge > 0 && summaryRow('အပိုကြေး', `+${amount(receipt.extraCharge)}`)}
         {!!receipt.markup && receipt.markup > 0 && summaryRow('Mark Up', `+${amount(receipt.markup)}`)}
         {!!receipt.serviceCharge &&
           receipt.serviceCharge > 0 &&
           summaryRow('ဝန်ဆောင်ခ', amount(receipt.serviceCharge))}
         {!!receipt.deliveryFee && receipt.deliveryFee > 0 && summaryRow('ပို့ခ', `+${amount(receipt.deliveryFee)}`)}
+        {!!receipt.freightStatus && (
+          <View style={styles.summaryRow}>
+            <T style={[styles.freightLabel, size.body]}>တန်ဆာခ</T>
+            <T style={[styles.freightValue, size.body]}>{freightLabel(receipt)}</T>
+          </View>
+        )}
+        {shipping > 0 && summaryRow('ပို့ခနှင့် တန်ဆာခ စုစုပေါင်း', amount(shipping), true)}
         {!!receipt.tax && receipt.tax > 0 && summaryRow('အခွန်', amount(receipt.tax))}
       </View>
 
@@ -199,7 +204,7 @@ export default function ReceiptPrintTemplate({ receipt, paperWidth }: Props) {
         <T style={[styles.totalText, size.totalLabel]}>
           {receipt.paymentType === 'အခမဲ့ (FOC)' ? 'ပစ္စည်းတန်ဖိုး' : 'ကျသင့်ငွေ'}
         </T>
-        <T style={[styles.totalText, size.totalAmount]}>{amount(receipt.netTotal)}</T>
+        <T style={[styles.totalText, size.totalAmount]}>{amount(receipt.isFoc && receipt.freightStatus !== undefined ? receipt.subtotal : receipt.netTotal)}</T>
       </View>
 
       {/* 7. Payment (optional via "ငွေပေးချေမှု အသေးစိတ် ပြရန်" toggle) */}
@@ -411,6 +416,8 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     gap: 12,
   },
+  freightLabel: { flex: 1, textAlign: 'right' },
+  freightValue: { maxWidth: '65%', textAlign: 'right' },
   summaryLabel: {
     width: '50%',
     textAlign: 'right',

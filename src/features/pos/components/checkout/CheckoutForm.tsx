@@ -1,3 +1,5 @@
+import FreightField from './FreightField';
+import { freightLabel } from '../../../../services/freight';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -37,7 +39,6 @@ import {
   isOrderPaymentFormLocked,
   PAYMENT_METHODS,
   PaymentMode,
-  PriceMode,
   resolvePaymentMode,
   validateCheckout,
 } from '../../lib';
@@ -46,7 +47,6 @@ import OptionPickerSheet from '../OptionPickerSheet';
 import OrderDateField from '../OrderDateField';
 import AddCustomerSheet from './AddCustomerSheet';
 import CustomerPicker, { customerLabel } from './CustomerPicker';
-import DiscountCalculatorSheet from './DiscountCalculatorSheet';
 import OptionCard from './OptionCard';
 
 const PAYMENT_MODE_OPTIONS: { id: PaymentMode; label: string }[] = [
@@ -55,10 +55,6 @@ const PAYMENT_MODE_OPTIONS: { id: PaymentMode; label: string }[] = [
   { id: 'foc', label: 'FOC' },
 ];
 
-const PRICE_MODES: { id: PriceMode; label: string }[] = [
-  { id: 'normal', label: 'ရိုးရိုးပေးချေမယ်' },
-  { id: 'discount', label: 'လျှော့ဈေး (Discount)' },
-];
 
 const digitsOnly = (text: string) => Number(text.replace(/[^0-9]/g, '')) || 0;
 
@@ -92,9 +88,6 @@ export default function CheckoutForm({ title, submitLabel, onSubmit, onClose: cl
   const [isTownshipPickerOpen, setIsTownshipPickerOpen] = useState(false);
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const [isAddCustomerOpen, setIsAddCustomerOpen] = useState(false);
-  const [isCalculatorOpen, setIsCalculatorOpen] = useState(false);
-  // Remounts the discount field when the calculator sets a value
-  const [discountFieldKey, setDiscountFieldKey] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submittingRef = useRef(false);
 
@@ -114,8 +107,9 @@ export default function CheckoutForm({ title, submitLabel, onSubmit, onClose: cl
   }, [loadingChannels]);
 
   const hasOpenSheet =
-    isPickerOpen || isAddCustomerOpen || isChannelPickerOpen || isRegionPickerOpen || isTownshipPickerOpen || isCalculatorOpen;
+    isPickerOpen || isAddCustomerOpen || isChannelPickerOpen || isRegionPickerOpen || isTownshipPickerOpen;
   const deliveryFeeInputRef = useRef<TextInput>(null);
+  const extraInputRef = useRef<TextInput>(null);
   const discountInputRef = useRef<TextInput>(null);
   const paidAmountInputRef = useRef<TextInput>(null);
   const noteInputRef = useRef<TextInput>(null);
@@ -227,7 +221,7 @@ export default function CheckoutForm({ title, submitLabel, onSubmit, onClose: cl
             <View style={styles.headerText}>
               <Text style={styles.title}>{title}</Text>
               <Text style={styles.summaryPill}>
-                ပစ္စည်းများ: {totals.itemCount} ခု | စုစုပေါင်း: {formatMMK(totals.total)}
+                ပစ္စည်းများ: {totals.itemCount} ခု | စုစုပေါင်း: {formatMMK(foc ? totals.subtotal : totals.total)}
               </Text>
             </View>
             <TouchableOpacity onPress={handleClose} style={styles.closeButton} hitSlop={8}>
@@ -354,6 +348,10 @@ export default function CheckoutForm({ title, submitLabel, onSubmit, onClose: cl
               </View>
             </Section>
 
+            <Section label="တန်ဆာခ">
+              <FreightField form={cart} onFieldFocus={onFieldFocus} onFieldBlur={onFieldBlur} />
+            </Section>
+
             <Section
               label="ပေးချေမှု ပုံစံ"
               note={
@@ -408,44 +406,32 @@ export default function CheckoutForm({ title, submitLabel, onSubmit, onClose: cl
               </Section>
             )}
 
-            <Section
-              label="ဈေးနှုန်း အမျိုးအစား:"
-              note={foc ? 'FOC အတွက် လျှော့ဈေး သတ်မှတ်၍မရပါ' : undefined}
-            >
-              <View style={styles.optionGrid}>
-                {PRICE_MODES.map((mode) => (
-                  <OptionCard
-                    key={mode.id}
-                    label={mode.label}
-                    active={cart.priceMode === mode.id}
-                    disabled={foc}
-                    onPress={() => cart.setPriceMode(mode.id)}
-                  />
-                ))}
-              </View>
-            </Section>
-
-            {!foc && cart.priceMode === 'discount' && (
-              <Section label="လျှော့ဈေး (%)">
-                <View style={styles.inputRow}>
-                  <TextInput
-                    ref={discountInputRef}
-                    key={discountFieldKey}
-                    style={[styles.input, styles.flex]}
-                    defaultValue={cart.discountPercent ? String(Number(cart.discountPercent.toFixed(2))) : ''}
-                    onChangeText={(text) => cart.setDiscountPercent(Math.min(100, Number(text) || 0))}
-                    placeholder="0"
-                    keyboardType="decimal-pad"
-                    onFocus={() => onFieldFocus(discountInputRef.current)}
-                    onBlur={() => onFieldBlur(discountInputRef.current)}
-                  />
-                  <TouchableOpacity style={styles.calculatorButton} onPress={() => openSheet(setIsCalculatorOpen)}>
-                    <Ionicons name="calculator-outline" size={16} color={colors.primary} />
-                    <Text style={styles.calculatorText}>MMK</Text>
-                  </TouchableOpacity>
-                </View>
+            {!foc && <>
+              <Section label="− လျှော့ငွေ · Discount (MMK)">
+                <TextInput
+                  ref={discountInputRef}
+                  style={styles.input}
+                  value={cart.discountAmount ? String(cart.discountAmount) : ''}
+                  onChangeText={(text) => { if (/^\d*$/.test(text)) cart.setDiscountAmount(Number(text)); }}
+                  placeholder="0"
+                  keyboardType="number-pad"
+                  onFocus={() => onFieldFocus(discountInputRef.current)}
+                  onBlur={() => onFieldBlur(discountInputRef.current)}
+                />
               </Section>
-            )}
+              <Section label="+ အပိုကြေး · Extra Charge (MMK)">
+                <TextInput
+                  ref={extraInputRef}
+                  style={styles.input}
+                  value={cart.extraCharge ? String(cart.extraCharge) : ''}
+                  onChangeText={(text) => { if (/^\d*$/.test(text)) cart.setExtraCharge(Number(text)); }}
+                  placeholder="0"
+                  keyboardType="number-pad"
+                  onFocus={() => onFieldFocus(extraInputRef.current)}
+                  onBlur={() => onFieldBlur(extraInputRef.current)}
+                />
+              </Section>
+            </>}
 
             <Section
               label={cod ? "COD ငွေပမာဏ (ကျသင့်ငွေအပြည့်)" : "ပေးချေမှု ပမာဏ"}
@@ -483,6 +469,9 @@ export default function CheckoutForm({ title, submitLabel, onSubmit, onClose: cl
 
             <View style={styles.summary}>
               <SummaryRow label="စုစုပေါင်း (Subtotal)" value={formatMMK(totals.subtotal)} />
+              {totals.extraCharge > 0 && (
+                <SummaryRow label="အပိုကြေး" value={`+ ${formatMMK(totals.extraCharge)}`} />
+              )}
               {totals.discountAmount > 0 && (
                 <SummaryRow label="လျှော့ဈေး" value={`- ${formatMMK(totals.discountAmount)}`} />
               )}
@@ -492,10 +481,11 @@ export default function CheckoutForm({ title, submitLabel, onSubmit, onClose: cl
               {!!cart.editingOrder && !foc && cart.inheritedTax > 0 && (
                 <SummaryRow label="အခွန်" value={`+ ${formatMMK(cart.inheritedTax)}`} />
               )}
+              {!!totals.freightStatus && <SummaryRow label="တန်ဆာခ" value={freightLabel(totals)} />}
               {totals.deliveryFee > 0 && (
                 <SummaryRow label="ပို့ခ" value={`+ ${formatMMK(totals.deliveryFee)}`} />
               )}
-              <SummaryRow label="ကျသင့်ငွေ" value={formatMMK(totals.total)} strong />
+              <SummaryRow label={foc ? "ပစ္စည်းတန်ဖိုး" : "ကျသင့်ငွေ"} value={formatMMK(foc ? totals.subtotal : totals.total)} strong />
               {cashdown && !cashdownPaymentPending && cart.paidAmount > totals.total && (
                 <SummaryRow label="ပြန်အမ်းငွေ" value={formatMMK(getChangeAmount(cart.paidAmount, totals.total))} />
               )}
@@ -567,16 +557,6 @@ export default function CheckoutForm({ title, submitLabel, onSubmit, onClose: cl
         onSelect={cart.setDeliveryTownship}
         onClose={() => setIsTownshipPickerOpen(false)}
       />
-      <DiscountCalculatorSheet
-        visible={isCalculatorOpen}
-        subtotal={totals.subtotal}
-        onApply={(percent) => {
-          cart.setDiscountPercent(percent);
-          setDiscountFieldKey((k) => k + 1);
-        }}
-        onClose={() => setIsCalculatorOpen(false)}
-      />
-
       <AppModal visible={isSubmitting} transparent animationType="fade" statusBarTranslucent>
         <View style={styles.processingBackdrop}>
           <View style={styles.processingCard}>
@@ -843,21 +823,6 @@ const styles = StyleSheet.create({
   paidInput: {
     fontSize: 18,
     paddingVertical: 15,
-  },
-  calculatorButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 14,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.primary,
-    backgroundColor: colors.primarySoft,
-    justifyContent: 'center',
-  },
-  calculatorText: {
-    color: colors.primary,
-    fontWeight: '700',
   },
   noteInput: {
     minHeight: 72,

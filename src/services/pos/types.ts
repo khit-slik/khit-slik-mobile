@@ -1,3 +1,4 @@
+import type { Freight } from '../freight';
 // Shapes returned by the commercial backend (/api/v1), mirrored from Autoshop-Frontend services
 
 export interface ApiResponse<T> {
@@ -64,13 +65,14 @@ export interface OrderProductInput {
   quantity: number;
 }
 
-export interface CreateOrderRequest {
+export interface CreateOrderRequest extends Freight {
   salesChannel?: string | null;
   storefrontId?: string;
   ordersProducts: OrderProductInput[];
   subTotal: number;
   tax?: number;
   discount: number;
+  extraCharge: number;
   finalAmount: number;
   paidAmount: number;
   paymentType: 'paid' | 'credit' | 'foc';
@@ -83,7 +85,7 @@ export interface CreateOrderRequest {
   deliveryFee?: number;
 }
 
-export interface PosOrder {
+export interface PosOrder extends Freight {
   _id: string;
   orderNumber: string;
   receiptOrderSequence?: number;
@@ -118,6 +120,7 @@ export interface PosOrderDetail extends PosOrder {
   subTotal?: number;
   tax?: number;
   discount?: number;
+  extraCharge?: number;
   finalAmount?: number;
   paidAmount?: number;
   paymentType?: 'paid' | 'credit' | 'foc';

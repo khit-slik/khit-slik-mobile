@@ -1,3 +1,5 @@
+import FreightField from '../../pos/components/checkout/FreightField';
+import { freightLabel } from '../../../services/freight';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -33,16 +35,11 @@ import {
   personaToCustomer,
   preOrderCustomerLabel,
   PreOrderForm,
-  PreOrderPriceMode,
   validatePreOrder,
   YANGON_REGION_CODE,
 } from '../lib';
 import ExpectedDateField from './ExpectedDateField';
 
-const PRICE_MODES: { id: PreOrderPriceMode; label: string }[] = [
-  { id: 'normal', label: 'ရိုးရိုးပေးချေမယ်' },
-  { id: 'discount', label: 'လျှော့ဈေး (Discount)' },
-];
 
 const digitsOnly = (text: string) => Number(text.replace(/[^0-9]/g, '')) || 0;
 
@@ -91,6 +88,7 @@ export default function PreOrderCheckoutForm({ title, submitLabel, onSubmit, onC
   const submittingRef = useRef(false);
 
   const deliveryFeeInputRef = useRef<TextInput>(null);
+  const extraInputRef = useRef<TextInput>(null);
   const discountInputRef = useRef<TextInput>(null);
   const depositInputRef = useRef<TextInput>(null);
   const noteInputRef = useRef<TextInput>(null);
@@ -182,7 +180,7 @@ export default function PreOrderCheckoutForm({ title, submitLabel, onSubmit, onC
             <View style={styles.headerText}>
               <Text style={styles.title}>{title}</Text>
               <Text style={styles.summaryPill}>
-                ပစ္စည်းများ: {totals.itemCount} ခု | စုစုပေါင်း: {formatMMK(totals.subtotal)}
+                ပစ္စည်းများ: {totals.itemCount} ခု | ကျသင့်ငွေ {formatMMK(totals.total)}
               </Text>
             </View>
             <TouchableOpacity onPress={handleClose} style={styles.closeButton} hitSlop={8}>
@@ -264,6 +262,10 @@ export default function PreOrderCheckoutForm({ title, submitLabel, onSubmit, onC
               </View>
             </Section>
 
+            <Section label="တန်ဆာခ">
+              <FreightField form={form} onFieldFocus={onFieldFocus} onFieldBlur={onFieldBlur} />
+            </Section>
+
             <Section label="ပေးချေမှု နည်းလမ်း:">
               <View style={styles.optionGrid}>
                 {SELECTABLE_PAYMENT_METHODS.map((method) => (
@@ -277,34 +279,30 @@ export default function PreOrderCheckoutForm({ title, submitLabel, onSubmit, onC
               </View>
             </Section>
 
-            <Section label="ဈေးနှုန်း အမျိုးအစား:">
-              <View style={styles.optionGrid}>
-                {PRICE_MODES.map((mode) => (
-                  <OptionCard
-                    key={mode.id}
-                    label={mode.label}
-                    active={form.priceMode === mode.id}
-                    onPress={() => form.setPriceMode(mode.id)}
-                  />
-                ))}
-              </View>
-            </Section>
-
-            {form.priceMode === 'discount' && (
-              <Section label="လျှော့ဈေး (MMK)">
+              <Section label="− လျှော့ငွေ · Discount (MMK)">
                 <TextInput
                   ref={discountInputRef}
                   style={styles.input}
                   value={form.discountAmount ? String(form.discountAmount) : ''}
-                  onChangeText={(text) => form.setDiscountAmount(digitsOnly(text))}
+                  onChangeText={(text) => { if (/^\d*$/.test(text)) form.setDiscountAmount(Number(text)); }}
                   placeholder="0"
-                  placeholderTextColor={colors.textFaint}
                   keyboardType="number-pad"
                   onFocus={() => onFieldFocus(discountInputRef.current)}
                   onBlur={() => onFieldBlur(discountInputRef.current)}
                 />
               </Section>
-            )}
+              <Section label="+ အပိုကြေး · Extra Charge (MMK)">
+                <TextInput
+                  ref={extraInputRef}
+                  style={styles.input}
+                  value={form.extraCharge ? String(form.extraCharge) : ''}
+                  onChangeText={(text) => { if (/^\d*$/.test(text)) form.setExtraCharge(Number(text)); }}
+                  placeholder="0"
+                  keyboardType="number-pad"
+                  onFocus={() => onFieldFocus(extraInputRef.current)}
+                  onBlur={() => onFieldBlur(extraInputRef.current)}
+                />
+              </Section>
 
             {isEdit ? (
               <Section label="ပေးပြီးငွေ" note="ငွေထပ်လက်ခံရန် Pre-order စာရင်းမှ 'ငွေလက်ခံမယ်'">
@@ -328,9 +326,14 @@ export default function PreOrderCheckoutForm({ title, submitLabel, onSubmit, onC
 
             <View style={styles.summary}>
               <SummaryRow label="စုစုပေါင်း (Subtotal)" value={formatMMK(totals.subtotal)} />
+              {totals.extraCharge > 0 && (
+                <SummaryRow label="အပိုကြေး" value={`+ ${formatMMK(totals.extraCharge)}`} />
+              )}
               {totals.discountAmount > 0 && (
                 <SummaryRow label="လျှော့ဈေး" value={`- ${formatMMK(totals.discountAmount)}`} />
               )}
+              {form.inheritedCharges > 0 && <SummaryRow label="အခွန် + Mark Up" value={`+ ${formatMMK(form.inheritedCharges)}`} />}
+              {!!totals.freightStatus && <SummaryRow label="တန်ဆာခ" value={freightLabel(totals)} />}
               {totals.deliveryFee > 0 && <SummaryRow label="ပို့ခ" value={`+ ${formatMMK(totals.deliveryFee)}`} />}
               <SummaryRow label="ကျသင့်ငွေ" value={formatMMK(totals.total)} strong />
               <SummaryRow label={isEdit ? 'ပေးပြီးငွေ' : 'စရံငွေ'} value={formatMMK(totals.paid)} />

@@ -72,7 +72,6 @@ describe('orderToDraft', () => {
       { product: filter, qty: 1 },
     ]);
     expect(draft.originalQuantities).toEqual({ oil: 2, filter: 1 });
-    expect(draft.priceMode).toBe('normal');
     expect(draft.paymentType).toBe('paid');
     expect(draft.paymentMode).toBe('cod');
     expect(draft.paymentMethod).toBe(PAYMENT_METHODS.COD);
@@ -81,9 +80,8 @@ describe('orderToDraft', () => {
     expect(draft.orderDate).toBe(getTodayDateString(new Date('2026-10-20T08:30:00.000Z')));
   });
 
-  it('turns the discount amount back into the same percent', () => {
+  it('restores the exact saved discount', () => {
     const { draft } = orderToDraft(order({ discount: 250, finalAmount: 2250 }), fresh);
-    expect(draft.priceMode).toBe('discount');
     const totals = computeTotals(draft);
     expect(totals.discountAmount).toBe(250);
     expect(totals.total).toBe(2250);
@@ -105,7 +103,6 @@ describe('orderToDraft', () => {
       }),
       silkMap,
     );
-    expect(draft.priceMode).toBe('normal');
     expect(draft.legacyMarkup).toBe(500);
     expect(draft.inheritedTax).toBe(0);
     expect(computeTotals(draft)).toMatchObject({
@@ -158,7 +155,6 @@ describe('orderToDraft', () => {
     expect(legacy.draft.paymentMode).toBe('foc');
     expect(legacy.draft.paymentType).toBe('foc');
     expect(legacy.draft.paymentMethod).toBe(PAYMENT_METHODS.FOC);
-    expect(legacy.draft.priceMode).toBe('normal');
     expect(legacy.draft.paidAmount).toBe(0);
 
     const canonical = orderToDraft(order({ paymentType: 'foc', paymentMethod: 'foc', paidAmount: 0 }), fresh);
@@ -173,6 +169,14 @@ describe('orderToDraft', () => {
     expect(orderToDraft(credit, fresh).draft.creditPersonId).toBe('cp1');
     expect(orderToDraft(credit, fresh).draft.paymentType).toBe('credit');
     expect(getOrderCustomerId(order({ creditPersonId: null, customerId: 'cp2' }))).toBe('cp2');
+  });
+
+  it('separates extra charges from inherited markup and tax', () => {
+    const { draft } = orderToDraft(order({
+      subTotal: 2500, discount: 250, extraCharge: 200, tax: 50, deliveryFee: 300, finalAmount: 2900,
+    }), fresh);
+    expect(draft).toMatchObject({ discountAmount: 250, extraCharge: 200, inheritedTax: 50, legacyMarkup: 100 });
+    expect(computeTotals(draft).total).toBe(2900);
   });
 
   it('keeps the sold price when it differs from today', () => {
@@ -225,7 +229,7 @@ describe('buildUpdateOrderPayload', () => {
   const items = [{ product: oil, qty: 10 }];
   const input = (overrides: Partial<CheckoutInput> = {}): CheckoutInput => ({
     items,
-    totals: computeTotals({ items, priceMode: 'normal', discountPercent: 0 }),
+    totals: computeTotals({ items, discountAmount: 0 }),
     paymentType: 'paid',
     paymentMethod: PAYMENT_METHODS.CASH,
     paidAmount: 9000,

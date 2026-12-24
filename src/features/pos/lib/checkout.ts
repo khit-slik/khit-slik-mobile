@@ -1,3 +1,4 @@
+import { readFreight } from '../../../services/freight';
 import type { CreateOrderRequest, PosOrderDetail } from '../../../services/pos/types';
 import { YANGON_REGION_CODE } from '../../preOrder/lib/preOrder';
 import type { CartItem, Totals } from './pricing';
@@ -10,6 +11,7 @@ export const cashdownPaymentIsPending = (order?: Pick<PosOrderDetail, 'workflowS
   !order || order.workflowStatus === 'transfer_pending';
 
 export type CheckoutError =
+  | 'INVALID_CHARGES'
   | 'EMPTY_CART'
   | 'PAID_LESS_THAN_TOTAL'
   | 'CUSTOMER_REQUIRED'
@@ -118,6 +120,12 @@ export const validateCheckout = ({
   deliveryRegion,
 }: CheckoutInput): CheckoutError | null => {
   if (items.length === 0) return 'EMPTY_CART';
+  const { freightAmount } = readFreight(totals);
+  if (!Number.isFinite(freightAmount) || freightAmount < 0 ||
+      !Number.isFinite(totals.extraCharge) || totals.extraCharge < 0 ||
+      !Number.isFinite(totals.discountAmount) || totals.discountAmount < 0 || totals.discountAmount > totals.subtotal) {
+    return 'INVALID_CHARGES';
+  }
   if (!creditPersonId || creditPersonId.trim() === '') return 'CUSTOMER_REQUIRED';
 
   const rawUiMode = typeof paymentMode === 'string' ? paymentMode.trim().toLowerCase() : null;
@@ -153,10 +161,12 @@ export const buildCreateOrderPayload = (input: CheckoutInput): CreateOrderReques
     })),
     subTotal: totals.subtotal,
     discount: totals.discountAmount,
+    extraCharge: totals.extraCharge,
     finalAmount: totals.total,
     deliveryRegion: input.deliveryRegion || null,
     deliveryTownship: input.deliveryRegion === YANGON_REGION_CODE ? input.deliveryTownship || null : null,
     deliveryFee: totals.deliveryFee,
+    ...readFreight(totals),
     paidAmount: mode === 'cashdown' ? 0 : getFinalPaidAmount(resolvedMethod, paidAmount, totals.total, mode),
     paymentType: apiPaymentType,
     ...(input.salesChannel !== undefined ? { salesChannel: input.salesChannel || null } : {}),

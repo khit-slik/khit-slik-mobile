@@ -9,6 +9,7 @@ export const CART_ERROR_MESSAGES: Record<CartError, string> = {
 };
 
 export const CHECKOUT_ERROR_MESSAGES: Record<CheckoutError, string> = {
+  INVALID_CHARGES: 'အပိုကြေးနှင့် လျှော့ငွေကို စစ်ပါ။ လျှော့ငွေသည် ပစ္စည်းဖိုးထက် မများရပါ။',
   EMPTY_CART: 'ခြင်းတောင်းထဲတွင် ပစ္စည်းမရှိသေးပါ',
   PAID_LESS_THAN_TOTAL: 'ပေးချေပမာဏသည် စုစုပေါင်းပမာဏနှင့် အနည်းဆုံး ညီမျှရမည်',
   CUSTOMER_REQUIRED: 'Customer ရွေးချယ်ပေးပါ',

@@ -1,3 +1,4 @@
+import type { FreightStatus } from '../services/freight';
 import { createContext, useContext, useMemo } from 'react';
 import { create, useStore } from 'zustand';
 
@@ -13,7 +14,6 @@ import {
   PreOrderDraft,
   PreOrderForm,
   PreOrderItem,
-  PreOrderPriceMode,
   PreOrderTotals,
   removePreOrderItem,
   setPreOrderPrice,
@@ -49,7 +49,9 @@ export interface PreOrderState extends PreOrderForm {
   refreshStock: (products: PosProduct[]) => void;
 
   setCustomer: (customer: PreOrderCustomer | null) => void;
-  setPriceMode: (mode: PreOrderPriceMode) => void;
+  setFreightStatus: (status: FreightStatus) => void;
+  setFreightAmount: (amount: number) => void;
+  setExtraCharge: (amount: number) => void;
   setDiscountAmount: (amount: number) => void;
   setDeposit: (amount: number) => void;
   setPaymentMethod: (method: PaymentMethod) => void;
@@ -101,7 +103,15 @@ export const createPreOrderStore = () =>
     },
 
     setCustomer: (customer) => set({ customer }),
-    setPriceMode: (priceMode) => set(priceMode === 'normal' ? { priceMode, discountAmount: 0 } : { priceMode }),
+    setFreightStatus: (freightStatus) => {
+      if (freightStatus !== get().freightStatus) set({ freightStatus, freightAmount: 0 });
+    },
+    setFreightAmount: (freightAmount) => {
+      if (get().freightStatus === 'prepaid' && Number.isFinite(freightAmount) && freightAmount >= 0) {
+        set({ freightAmount });
+      }
+    },
+    setExtraCharge: (amount) => set({ extraCharge: money(amount) }),
     setDiscountAmount: (amount) => set({ discountAmount: money(amount) }),
     setDeposit: (amount) => set({ deposit: money(amount) }),
     setPaymentMethod: (paymentMethod) => set({ paymentMethod }),
@@ -151,13 +161,16 @@ export const usePreOrder = <T>(selector: (state: PreOrderState) => T) => useStor
 
 export const usePreOrderTotals = () => {
   const items = usePreOrder((state) => state.items);
-  const priceMode = usePreOrder((state) => state.priceMode);
+  const freightStatus = usePreOrder((state) => state.freightStatus);
+  const freightAmount = usePreOrder((state) => state.freightAmount);
+  const extraCharge = usePreOrder((state) => state.extraCharge);
+  const inheritedCharges = usePreOrder((state) => state.inheritedCharges);
   const discountAmount = usePreOrder((state) => state.discountAmount);
   const deposit = usePreOrder((state) => state.deposit);
   const delivery = usePreOrder((state) => state.delivery);
   const alreadyPaid = usePreOrder((state) => state.editing?.alreadyPaid ?? null);
   return useMemo(
-    () => computePreOrderTotals({ items, priceMode, discountAmount, deposit, delivery }, alreadyPaid),
-    [items, priceMode, discountAmount, deposit, delivery, alreadyPaid],
+    () => computePreOrderTotals({ items, freightStatus, freightAmount, extraCharge, inheritedCharges, discountAmount, deposit, delivery }, alreadyPaid),
+    [items, freightStatus, freightAmount, extraCharge, inheritedCharges, discountAmount, deposit, delivery, alreadyPaid],
   );
 };

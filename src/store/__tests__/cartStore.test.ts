@@ -131,16 +131,16 @@ describe('checkout delivery', () => {
   });
 });
 
-describe('price mode', () => {
-  it('supports normal and discount modes without editable markup or inherited adjustments', () => {
+describe('flat order amounts', () => {
+  it('supports fixed charges without editable markup or inherited adjustments', () => {
     fillCart();
     expect('setMarkupAmount' in store()).toBe(false);
     expect(store().legacyMarkup).toBe(0);
-    store().setPriceMode('discount');
-    store().setDiscountPercent(10);
-    expect(store().discountPercent).toBe(10);
-    store().setPriceMode('normal');
-    expect(store().discountPercent).toBe(0);
+    store().setExtraCharge(200);
+    store().setDiscountAmount(500);
+    expect(store().discountAmount).toBe(500);
+    store().setDiscountAmount(0);
+    expect(store().discountAmount).toBe(0);
   });
 });
 
@@ -156,8 +156,8 @@ describe('paid amount', () => {
     fillCart();
     store().selectPaymentMode('cod');
     store().openCheckout();
-    store().setPriceMode('discount');
-    store().setDiscountPercent(10);
+    store().setExtraCharge(200);
+    store().setDiscountAmount(500);
     expect(store().paidAmount).toBe(2700);
   });
 
@@ -181,25 +181,25 @@ describe('payment options', () => {
     expect(store().paidAmount).toBe(0);
   });
 
-  it('FOC clears pricing and locks method and price mode', () => {
+  it('FOC clears pricing and locks method and order amounts', () => {
     fillCart();
     store().openCheckout();
-    store().setPriceMode('discount');
-    store().setDiscountPercent(10);
+    store().setExtraCharge(200);
+    store().setDiscountAmount(500);
     store().selectPaymentOption('foc');
     expect(store()).toMatchObject({
       paymentMode: 'foc',
       paymentType: 'foc',
       paymentMethod: PAYMENT_METHODS.FOC,
       paidAmount: 0,
-      priceMode: 'normal',
-      discountPercent: 0,
+      extraCharge: 0,
+      discountAmount: 0,
     });
 
     store().setPaymentMethod(PAYMENT_METHODS.CASH);
-    store().setPriceMode('discount');
+    store().setExtraCharge(200);
     expect(store().paymentMethod).toBe(PAYMENT_METHODS.FOC);
-    expect(store().priceMode).toBe('normal');
+    expect(store().extraCharge).toBe(0);
   });
 
   it('back to COD from FOC uses COD and the full total (Option B)', () => {
@@ -335,7 +335,25 @@ describe('reset', () => {
       paymentType: 'paid',
       paymentMethod: PAYMENT_METHODS.COD,
       paidAmount: 0,
-      priceMode: 'normal',
+      extraCharge: 0,
     });
   });
+});
+
+it('clears freight on switching to collect, retains FOC fees for printing and resets after sale', () => {
+  fillCart();
+  store().selectPaymentMode('cod');
+  store().setDeliveryFee(3000);
+  store().setFreightStatus('prepaid');
+  store().setFreightAmount(4000);
+  expect(store().paidAmount).toBe(10000);
+  store().setFreightStatus('collect');
+  expect(store()).toMatchObject({ paidAmount: 6000, freightAmount: 0 });
+  store().setFreightStatus('prepaid');
+  store().setFreightAmount(4000);
+  store().selectPaymentMode('foc');
+  const sale = store().completeSale({ _id: 'test', orderNumber: 'test' }, null);
+  expect(sale.paidAmount).toBe(0);
+  expect(sale.totals).toMatchObject({ subtotal: 3000, total: 6000, freightStatus: 'prepaid', freightAmount: 4000 });
+  expect(store()).toMatchObject({ freightStatus: null, freightAmount: 0 });
 });

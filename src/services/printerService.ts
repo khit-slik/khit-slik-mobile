@@ -1,3 +1,4 @@
+import { focShipping } from './freight';
 import { AppState, DeviceEventEmitter, Platform, PermissionsAndroid, NativeModules } from 'react-native';
 import RNFS from 'react-native-fs';
 import { BluetoothManager, BluetoothEscposPrinter } from 'react-native-bluetooth-escpos-printer';
@@ -448,16 +449,22 @@ export const printerService = {
     await line(separator.trimEnd());
 
     await totalRow('Gross:', amount(receipt.subtotal));
-    if (receipt.discount) {
-      const percent = receipt.discountPercent ? ` (${Number(receipt.discountPercent.toFixed(2))}%)` : '';
-      await totalRow(`Discount${percent}:`, `-${amount(receipt.discount)}`);
-    }
+    if (receipt.discount) await totalRow('Discount:', `-${amount(receipt.discount)}`);
+    if (receipt.extraCharge) await totalRow('Extra Charge:', `+${amount(receipt.extraCharge)}`);
     if (receipt.markup) await totalRow('Mark Up:', `+${amount(receipt.markup)}`);
     if (receipt.serviceCharge) await totalRow('Service charge:', amount(receipt.serviceCharge));
     if (receipt.deliveryFee) await totalRow('Delivery fee:', `+${amount(receipt.deliveryFee)}`);
+    if (receipt.freightStatus === 'collect') await totalRow('Freight:', 'Collect');
+    if (receipt.freightStatus === 'prepaid') await totalRow('Freight (prepaid):', amount(receipt.freightAmount));
+    const shipping = focShipping(receipt);
+    if (shipping > 0) await totalRow('Delivery + freight:', amount(shipping));
     if (receipt.tax) await totalRow('Tax:', amount(receipt.tax));
     await line(separator.trimEnd());
-    await totalRow('TOTAL:', amount(receipt.netTotal));
+    if (receipt.isFoc && receipt.freightStatus !== undefined) {
+      await totalRow('Item value (FOC):', amount(receipt.subtotal));
+    } else {
+      await totalRow('TOTAL:', amount(receipt.netTotal));
+    }
     await line(separator.trimEnd());
 
     if (receipt.showPaymentDetails ?? true) {

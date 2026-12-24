@@ -54,10 +54,6 @@ export default function AddCustomerSheet({ visible, onClose, onCreated, allowLoc
       toast.error('ဖုန်းနံပါတ် ထည့်ပေးပါ');
       return;
     }
-    if (region === YANGON_REGION_CODE && !township) {
-      toast.error('မြို့နယ် ရွေးပေးပါ');
-      return;
-    }
     Keyboard.dismiss();
     setIsSaving(true);
     const res = await createCreditPersona({
@@ -103,9 +99,10 @@ export default function AddCustomerSheet({ visible, onClose, onCreated, allowLoc
     >
       {picker ? (
         <OptionPickerList
-          options={picker === 'region'
-            ? [{ value: '', label: 'မရွေးပါ' }, ...regions.map(({ code, my }) => ({ value: code, label: my }))]
-            : yangonTownships.map(({ code, my }) => ({ value: code, label: my }))}
+          options={[
+            { value: '', label: 'မရွေးပါ' },
+            ...(picker === 'region' ? regions : yangonTownships).map(({ code, my }) => ({ value: code, label: my })),
+          ]}
           selected={picker === 'region' ? region : township}
           onSelect={(value) => {
             if (picker === 'township') {
@@ -151,18 +148,18 @@ export default function AddCustomerSheet({ visible, onClose, onCreated, allowLoc
           />
           {allowLocation && (
             <>
-              <Text style={styles.label}>တိုင်း/ပြည်နယ်</Text>
+              <Text style={styles.label}>တိုင်း/ပြည်နယ် (မရွေးလည်းရ)</Text>
               <TouchableOpacity style={styles.input} accessibilityRole="button" onPress={() => openPicker('region')}>
                 <Text style={region ? styles.value : styles.placeholder}>
-                  {region ? regionLabel(region) : 'တိုင်း/ပြည်နယ် ရွေးပါ'}
+                  {region ? regionLabel(region) : 'မရွေးပါ'}
                 </Text>
               </TouchableOpacity>
               {region === YANGON_REGION_CODE && (
                 <>
-                  <Text style={styles.label}>မြို့နယ် <Text style={styles.required}>*</Text></Text>
+                  <Text style={styles.label}>မြို့နယ် (မရွေးလည်းရ)</Text>
                   <TouchableOpacity style={styles.input} accessibilityRole="button" onPress={() => openPicker('township')}>
                     <Text style={township ? styles.value : styles.placeholder}>
-                      {township ? townshipLabel(township) : 'မြို့နယ် ရွေးပါ'}
+                      {township ? townshipLabel(township) : 'မရွေးပါ'}
                     </Text>
                   </TouchableOpacity>
                 </>

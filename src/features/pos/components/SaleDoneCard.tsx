@@ -154,7 +154,7 @@ export default function SaleDoneCard({ sale, title, subtitle, receiptAction = 'p
             <View style={styles.divider} />
             <Row
               label={foc ? 'ပစ္စည်းတန်ဖိုး စုစုပေါင်း' : 'စုစုပေါင်း ကျသင့်ငွေ'}
-              value={formatMMK(totals.total)}
+              value={formatMMK(foc ? totals.subtotal : totals.total)}
               valueStyle={styles.total}
             />
             <Row label="ပေးချေမှု" value={getPaymentLabel(sale)} />

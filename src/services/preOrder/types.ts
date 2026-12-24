@@ -1,3 +1,4 @@
+import type { Freight } from '../freight';
 // Shapes of the backend's pre-order API (/api/v1/pre-orders), mirrored from khit-slik-frontend
 // services/PreOrder/types.ts
 
@@ -19,6 +20,8 @@ export interface PreOrder extends PosOrder {
   ordersProducts: PreOrderLine[];
   subTotal?: number;
   discount?: number;
+  extraCharge?: number;
+  tax?: number;
   finalAmount?: number;
   paidAmount?: number;
   paymentType?: 'paid' | 'credit';
@@ -43,9 +46,12 @@ export interface PreOrderLinePayload {
   unitPrice?: number;
 }
 
-interface PreOrderPayloadBase {
+interface PreOrderPayloadBase extends Freight {
   ordersProducts: PreOrderLinePayload[];
   discount: number;
+  extraCharge: number;
+  subTotal: number;
+  finalAmount: number;
   paymentMethod: ApiPaymentMethod;
   expectedDate: string | null;
   note: string;

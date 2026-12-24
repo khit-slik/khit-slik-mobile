@@ -12,7 +12,7 @@ import { computeTotals } from '../pricing';
 
 const product: PosProduct = { _id: 'inv1', productName: 'Oil', sellingPrice: 1000, availableQuantity: 10 };
 const items = [{ product, qty: 3 }];
-const totals = computeTotals({ items, priceMode: 'normal', discountPercent: 0 }); // 3000
+const totals = computeTotals({ items, discountAmount: 0 }); // 3000
 
 const input = (overrides: Partial<CheckoutInput> = {}): CheckoutInput => ({
   items,
@@ -30,6 +30,19 @@ const input = (overrides: Partial<CheckoutInput> = {}): CheckoutInput => ({
 });
 
 describe('validateCheckout', () => {
+  it('blocks negative charges and discounts exceeding the merchandise', () => {
+    for (const values of [{ extraCharge: -1 }, { discountAmount: -1 }, { discountAmount: 3001, extraCharge: 500 }]) {
+      expect(validateCheckout(input({ totals: computeTotals({ items, ...values }) }))).toBe('INVALID_CHARGES');
+    }
+  });
+
+  it('adds packing once to the COD total', () => {
+    const adjusted = computeTotals({ items, discountAmount: 500, extraCharge: 200, deliveryFee: 500 });
+    expect(buildCreateOrderPayload(input({ totals: adjusted }))).toMatchObject({
+      discount: 500, extraCharge: 200, deliveryFee: 500, paidAmount: 3200, finalAmount: 3200,
+    });
+  });
+
   it('needs something in the cart', () => {
     expect(validateCheckout(input({ items: [] }))).toBe('EMPTY_CART');
   });
@@ -112,6 +125,9 @@ describe('buildCreateOrderPayload', () => {
       ordersProducts: [{ inventoryId: 'inv1', quantity: 3 }],
       subTotal: 3000,
       discount: 0,
+      extraCharge: 0,
+      freightStatus: null,
+      freightAmount: 0,
       finalAmount: 3000,
       deliveryRegion: null,
       deliveryTownship: null,
@@ -135,7 +151,7 @@ describe('buildCreateOrderPayload', () => {
   });
 
   it('sends discounts as an amount', () => {
-    const discounted = computeTotals({ items, priceMode: 'discount', discountPercent: 10 });
+    const discounted = computeTotals({ items, discountAmount: 300 });
     expect(buildCreateOrderPayload(input({ totals: discounted, paidAmount: 2700 }))).toMatchObject({
       subTotal: 3000,
       discount: 300,
@@ -147,8 +163,7 @@ describe('buildCreateOrderPayload', () => {
   it('sends the region, Yangon township, and delivery fee independently of merchandise price', () => {
     const totalsWithDelivery = computeTotals({
       items,
-      priceMode: 'discount',
-      discountPercent: 10,
+      discountAmount: 300,
       deliveryFee: 500,
     });
     const checkout = input({
@@ -207,4 +222,12 @@ describe('payment methods', () => {
     expect(fromApiPaymentMethod('bitcoin')).toBe(PAYMENT_METHODS.CASH);
     expect(fromApiPaymentMethod(undefined)).toBe(PAYMENT_METHODS.CASH);
   });
+});
+
+it('adds prepaid freight once to COD and rejects negative freight', () => {
+  const adjusted = computeTotals({ items, freightStatus: 'prepaid', freightAmount: 4000 });
+  expect(buildCreateOrderPayload(input({ totals: adjusted }))).toMatchObject({
+    freightStatus: 'prepaid', freightAmount: 4000, paidAmount: 7000, finalAmount: 7000,
+  });
+  expect(validateCheckout(input({ totals: { ...adjusted, freightAmount: -1 } }))).toBe('INVALID_CHARGES');
 });

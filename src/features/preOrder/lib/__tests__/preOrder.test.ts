@@ -74,17 +74,24 @@ describe('computePreOrderTotals', () => {
     expect(totals).toMatchObject({ subtotal: 50000, total: 50000, paid: 10000, balance: 40000, itemCount: 10 });
   });
 
+  it('subtracts the deposit after both fees and flat discount', () => {
+    const items = addPreOrderItem([], product('a', { sellingPrice: 100000 }));
+    const order = form({ items, discountAmount: 5000, extraCharge: 2000, deposit: 30000,
+      delivery: { region: 'yangon', township: '', fee: 3000 } });
+    expect(computePreOrderTotals(order)).toMatchObject({ total: 100000, balance: 70000, extraCharge: 2000 });
+  });
+
   it('takes the discount off the goods only and adds the delivery fee', () => {
     const items = setPreOrderQty(addPreOrderItem([], product('a')), 'a', 10);
     const totals = computePreOrderTotals(
-      form({ items, priceMode: 'discount', discountAmount: 2000, delivery: { region: 'yangon', township: '', fee: 3000 } }),
+      form({ items, discountAmount: 2000, delivery: { region: 'yangon', township: '', fee: 3000 } }),
     );
     expect(totals).toMatchObject({ subtotal: 10000, discountAmount: 2000, deliveryFee: 3000, total: 11000 });
   });
 
-  it('ignores the discount in normal price mode', () => {
+  it('applies flat discount with no price mode', () => {
     const items = addPreOrderItem([], product('a'));
-    expect(computePreOrderTotals(form({ items, discountAmount: 500 })).discountAmount).toBe(0);
+    expect(computePreOrderTotals(form({ items, discountAmount: 500 })).discountAmount).toBe(500);
   });
 
   it('uses what was already paid when editing', () => {
@@ -108,7 +115,7 @@ describe('validatePreOrder', () => {
   });
 
   it('refuses a discount above the subtotal', () => {
-    expect(validatePreOrder(form({ items, priceMode: 'discount', discountAmount: 2000 }))).toMatch(/လျှော့ဈေး/);
+    expect(validatePreOrder(form({ items, discountAmount: 2000 }))).toMatch(/လျှော့ဈေး/);
   });
 
   it('refuses an edited total below what was already paid', () => {
@@ -137,6 +144,11 @@ describe('payloads', () => {
         { inventoryId: 'b', quantity: 1, unitPrice: 1500 },
       ],
       discount: 0,
+      extraCharge: 0,
+      freightStatus: null,
+      freightAmount: 0,
+      subTotal: 2500,
+      finalAmount: 2500,
       paymentMethod: 'kpay',
       expectedDate: '2026-12-01',
       note: 'call first',
@@ -199,7 +211,6 @@ describe('preOrderToDraft', () => {
     expect(draft.items[0].product.quantity).toBe(7);
     expect(draft).toMatchObject({
       customer: { kind: 'persona', id: 'c1', name: 'Ko Aung' },
-      priceMode: 'discount',
       discountAmount: 100,
       paymentMethod: PAYMENT_METHODS.WAVE_PAY,
       expectedDate: '2026-11-30',
@@ -222,4 +233,13 @@ describe('toMMDateKey', () => {
     expect(toMMDateKey('2026-11-11T17:00:00.000Z')).toBe('2026-11-11');
     expect(toMMDateKey('not a date')).toBe('');
   });
+});
+
+it('keeps freight flat and recalculates the remaining pre-order balance', () => {
+  const items = addPreOrderItem([], product('a', { sellingPrice: 100000 }));
+  const order = form({ items, discountAmount: 5000, extraCharge: 2000, deposit: 30000,
+    delivery: { region: 'yangon', township: '', fee: 3000 }, freightStatus: 'prepaid', freightAmount: 4000 });
+  expect(buildPreOrderCreatePayload(order)).toMatchObject({ freightStatus: 'prepaid', freightAmount: 4000, paidAmount: 30000 });
+  expect(computePreOrderTotals(order)).toMatchObject({ total: 104000, balance: 74000 });
+  expect(computePreOrderTotals({ ...order, freightStatus: 'collect' })).toMatchObject({ freightAmount: 0, balance: 70000 });
 });

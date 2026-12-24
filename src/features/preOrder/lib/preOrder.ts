@@ -1,3 +1,4 @@
+import { Freight, readFreight } from '../../../services/freight';
 import type { CreditPersona, PosProduct } from '../../../services/pos/types';
 import type {
   PreOrder,
@@ -40,13 +41,13 @@ export interface PreOrderDelivery {
   fee: number;
 }
 
-export type PreOrderPriceMode = 'normal' | 'discount';
 
-export interface PreOrderForm {
+export interface PreOrderForm extends Required<Freight> {
   items: PreOrderItem[];
   customer: PreOrderCustomer | null;
-  priceMode: PreOrderPriceMode;
+  inheritedCharges: number;
   discountAmount: number;
+  extraCharge: number;
   // Create only: the deposit taken now
   deposit: number;
   paymentMethod: PaymentMethod;
@@ -56,10 +57,11 @@ export interface PreOrderForm {
   delivery: PreOrderDelivery;
 }
 
-export interface PreOrderTotals {
+export interface PreOrderTotals extends Required<Freight> {
   itemCount: number;
   subtotal: number;
   discountAmount: number;
+  extraCharge: number;
   deliveryFee: number;
   // Goods less the discount, plus the delivery fee
   total: number;
@@ -80,7 +82,10 @@ export const toMMDateKey = (date: string | Date) => {
 export const emptyPreOrderForm = (): PreOrderForm => ({
   items: [],
   customer: null,
-  priceMode: 'normal',
+  extraCharge: 0,
+  freightStatus: null,
+  freightAmount: 0,
+  inheritedCharges: 0,
   discountAmount: 0,
   deposit: 0,
   paymentMethod: PAYMENT_METHODS.CASH,
@@ -129,17 +134,17 @@ export const removePreOrderItem = (items: PreOrderItem[], productId: string): Pr
   items.filter((item) => item.product._id !== productId);
 
 export const computePreOrderTotals = (
-  form: Pick<PreOrderForm, 'items' | 'priceMode' | 'discountAmount' | 'deposit' | 'delivery'>,
+  form: Pick<PreOrderForm, 'items' | 'freightStatus' | 'freightAmount' | 'extraCharge' | 'inheritedCharges' | 'discountAmount' | 'deposit' | 'delivery'>,
   alreadyPaid: number | null = null,
 ): PreOrderTotals => {
   const itemCount = form.items.reduce((sum, item) => sum + getSafeQty(item.qty), 0);
   const subtotal = form.items.reduce((sum, item) => sum + getSafeQty(item.qty) * (item.unitPrice || 0), 0);
-  const wantedDiscount = form.priceMode === 'discount' ? Math.max(0, form.discountAmount || 0) : 0;
-  const discountAmount = Math.min(wantedDiscount, subtotal);
+  const { discountAmount, extraCharge, inheritedCharges } = form;
   const deliveryFee = Math.max(0, form.delivery.fee || 0);
-  const total = subtotal - discountAmount + deliveryFee;
+  const freight = readFreight(form);
+  const total = subtotal - discountAmount + extraCharge + inheritedCharges + deliveryFee + freight.freightAmount;
   const paid = alreadyPaid ?? Math.max(0, form.deposit || 0);
-  return { itemCount, subtotal, discountAmount, deliveryFee, total, paid, balance: total - paid };
+  return { ...freight, itemCount, subtotal, discountAmount, extraCharge, deliveryFee, total, paid, balance: total - paid };
 };
 
 // The stock shown on a pre-order line, for information only
@@ -161,7 +166,9 @@ export const validatePreOrder = (form: PreOrderForm, alreadyPaid: number | null 
   }
 
   const totals = computePreOrderTotals(form, alreadyPaid);
-  if (form.priceMode === 'discount' && form.discountAmount > totals.subtotal) return 'လျှော့ဈေး မှန်ကန်စွာ ထည့်ပါ';
+  if (!Number.isFinite(form.freightAmount) || form.freightAmount < 0) return 'တန်ဆာခ မှန်ကန်စွာ ထည့်ပါ';
+  if (!Number.isFinite(form.extraCharge) || form.extraCharge < 0) return 'အပိုကြေး မှန်ကန်စွာ ထည့်ပါ';
+  if (!Number.isFinite(form.discountAmount) || form.discountAmount < 0 || form.discountAmount > totals.subtotal) return 'လျှော့ဈေး မှန်ကန်စွာ ထည့်ပါ';
   if (alreadyPaid !== null) {
     // The backend refuses a total below what has already been paid
     if (totals.total < alreadyPaid) {
@@ -194,12 +201,16 @@ export const buildPreOrderUpdatePayload = (form: PreOrderForm): PreOrderUpdatePa
       ...(item.priceEdited ? { unitPrice: item.unitPrice } : {}),
     })),
     discount: totals.discountAmount,
+    extraCharge: totals.extraCharge,
+    subTotal: totals.subtotal,
+    finalAmount: totals.total,
     paymentMethod: toApiPaymentMethod(form.paymentMethod),
     expectedDate: form.expectedDate || null,
     note: form.note.trim(),
     deliveryRegion: form.delivery.region || null,
     deliveryTownship: form.delivery.region === YANGON_REGION_CODE ? form.delivery.township || null : null,
     deliveryFee: totals.deliveryFee,
+    ...readFreight(totals),
     ...customerPayload(form.customer!),
   };
 };
@@ -275,12 +286,17 @@ export const preOrderToDraft = (order: PreOrder, products: Map<string, PosProduc
       : null;
 
   const discount = order.discount || 0;
+  const tax = order.tax || 0;
+  const excess = (order.finalAmount || 0) - (order.subTotal || 0) + discount
+    - (order.extraCharge || 0) - (order.deliveryFee || 0) - readFreight(order).freightAmount - tax;
   return {
     alreadyPaid: order.paidAmount || 0,
     form: {
       items,
       customer,
-      priceMode: discount > 0 ? 'discount' : 'normal',
+      ...readFreight(order),
+      extraCharge: order.extraCharge || 0,
+      inheritedCharges: tax + (excess >= 1 ? Math.round(excess * 100) / 100 : 0),
       discountAmount: discount,
       deposit: 0,
       paymentMethod: fromApiPaymentMethod(order.paymentMethod),

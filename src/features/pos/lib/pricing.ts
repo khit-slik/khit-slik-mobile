@@ -1,3 +1,4 @@
+import { Freight, readFreight } from '../../../services/freight';
 import type { PosProduct, WholesalePrice } from '../../../services/pos/types';
 
 export interface CartItem {
@@ -5,12 +6,11 @@ export interface CartItem {
   qty: number;
 }
 
-export type PriceMode = 'normal' | 'discount';
-
-export interface Totals {
+export interface Totals extends Freight {
   itemCount: number;
   subtotal: number;
   discountAmount: number;
+  extraCharge: number;
   markupAmount: number;
   deliveryFee: number;
   total: number;
@@ -38,40 +38,38 @@ export const getLineTotal = (item: CartItem) => {
 
 export const computeTotals = ({
   items,
-  priceMode,
-  discountPercent,
+  discountAmount = 0,
+  extraCharge = 0,
   legacyMarkup = 0,
   inheritedTax = 0,
   deliveryFee = 0,
-}: {
+  isFoc = false,
+  freightStatus,
+  freightAmount,
+}: Freight & {
+  isFoc?: boolean;
   items: CartItem[];
-  priceMode: PriceMode;
-  discountPercent: number;
+  discountAmount?: number;
+  extraCharge?: number;
   legacyMarkup?: number;
   inheritedTax?: number;
   deliveryFee?: number;
 }): Totals => {
   const itemCount = items.reduce((sum, item) => sum + getSafeQty(item.qty), 0);
   const subtotal = items.reduce((sum, item) => sum + getLineTotal(item), 0);
-  const percent = priceMode === 'discount' ? Number(discountPercent) || 0 : 0;
-  const goodsTotal = Math.round(subtotal * (1 - percent / 100));
-  const markup = legacyMarkup > 0 ? Math.round(legacyMarkup) : 0;
+  const markup = Math.max(0, legacyMarkup);
+  const freight = readFreight({ freightStatus, freightAmount });
   const tax = inheritedTax > 0 ? Number(inheritedTax) || 0 : 0;
   return {
     itemCount,
     subtotal,
-    discountAmount: Math.round(subtotal - goodsTotal),
+    discountAmount,
+    extraCharge,
     markupAmount: markup,
     deliveryFee,
-    total: goodsTotal + markup + tax + deliveryFee,
+    ...freight,
+    total: subtotal - discountAmount + extraCharge + markup + tax + deliveryFee + (isFoc ? 0 : freight.freightAmount),
   };
-};
-
-// Discount calculator: a fixed MMK amount becomes the percentage the order stores.
-// Returns null when the amount can't be applied (zero, negative, or more than the subtotal).
-export const discountPercentFromAmount = (amount: number, subtotal: number): number | null => {
-  if (!Number.isFinite(amount) || amount <= 0 || subtotal <= 0 || amount > subtotal) return null;
-  return (amount / subtotal) * 100;
 };
 
 export const getChangeAmount = (paidAmount: number, total: number) => Math.max(0, paidAmount - total);

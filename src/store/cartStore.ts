@@ -1,3 +1,4 @@
+import type { FreightStatus } from '../services/freight';
 import { createContext, useContext, useMemo } from 'react';
 import { create, useStore } from 'zustand';
 
@@ -27,7 +28,6 @@ import {
   PaymentMethod,
   PaymentMode,
   PaymentType,
-  PriceMode,
   removeItem,
   resolvePaymentMode,
   setItemQty,
@@ -56,8 +56,8 @@ export interface CompletedSale {
 export interface CartState {
   items: CartItem[];
   originalQuantities: OriginalQuantities;
-  priceMode: PriceMode;
-  discountPercent: number;
+  extraCharge: number;
+  discountAmount: number;
   legacyMarkup: number;
   inheritedTax: number;
   paymentMode: PaymentMode | null;
@@ -67,6 +67,8 @@ export interface CartState {
   creditPersonId: string;
   deliveryRegion: string;
   deliveryTownship: string;
+  freightStatus: FreightStatus;
+  freightAmount: number;
   deliveryFee: number;
   salesChannel: string;
   note: string;
@@ -91,8 +93,10 @@ export interface CartState {
   // Fill the cart from a saved order, replacing whatever was in it
   startEdit: (draft: OrderEditDraft) => void;
 
-  setPriceMode: (mode: PriceMode) => void;
-  setDiscountPercent: (percent: number) => void;
+  setFreightStatus: (status: FreightStatus) => void;
+  setFreightAmount: (amount: number) => void;
+  setExtraCharge: (amount: number) => void;
+  setDiscountAmount: (amount: number) => void;
   selectPaymentMode: (mode: PaymentMode) => void;
   selectPaymentOption: (option: PaymentOption) => void;
   selectPaymentForm: (form: PaymentForm) => void;
@@ -116,8 +120,8 @@ type CartData = Pick<
   CartState,
   | 'items'
   | 'originalQuantities'
-  | 'priceMode'
-  | 'discountPercent'
+  | 'extraCharge'
+  | 'discountAmount'
   | 'legacyMarkup'
   | 'inheritedTax'
   | 'paymentMode'
@@ -127,6 +131,8 @@ type CartData = Pick<
   | 'creditPersonId'
   | 'deliveryRegion'
   | 'deliveryTownship'
+  | 'freightStatus'
+  | 'freightAmount'
   | 'deliveryFee'
   | 'salesChannel'
   | 'note'
@@ -138,8 +144,8 @@ type CartData = Pick<
 const initialData = (): CartData => ({
   items: [],
   originalQuantities: {},
-  priceMode: 'normal',
-  discountPercent: 0,
+  extraCharge: 0,
+  discountAmount: 0,
   legacyMarkup: 0,
   inheritedTax: 0,
   paymentMode: null,
@@ -149,6 +155,8 @@ const initialData = (): CartData => ({
   creditPersonId: '',
   deliveryRegion: '',
   deliveryTownship: '',
+  freightStatus: null,
+  freightAmount: 0,
   deliveryFee: 0,
   salesChannel: '',
   note: '',
@@ -158,22 +166,25 @@ const initialData = (): CartData => ({
 });
 
 const effectiveTotalsFor = (
-  state: Pick<CartData, 'items' | 'priceMode' | 'discountPercent' | 'legacyMarkup' | 'inheritedTax' | 'deliveryFee' | 'paymentMode' | 'paymentMethod' | 'editingOrder'>,
+  state: Pick<CartData, 'items' | 'extraCharge' | 'discountAmount' | 'legacyMarkup' | 'inheritedTax' | 'freightStatus' | 'freightAmount' | 'deliveryFee' | 'paymentMode' | 'paymentMethod' | 'editingOrder'>,
 ): Totals => {
   const isFocOrder = state.paymentMode === 'foc' || isFoc(state.paymentMethod);
   const canInherit = Boolean(state.editingOrder) && !isFocOrder;
   return computeTotals({
     items: state.items,
-    priceMode: state.priceMode,
-    discountPercent: state.discountPercent,
+    extraCharge: state.extraCharge,
+    discountAmount: state.discountAmount,
     legacyMarkup: canInherit ? state.legacyMarkup : 0,
     inheritedTax: canInherit ? state.inheritedTax : 0,
     deliveryFee: state.deliveryFee,
+    isFoc: isFocOrder,
+    freightStatus: state.freightStatus,
+    freightAmount: state.freightAmount,
   });
 };
 
 const totalOf = (
-  state: Pick<CartData, 'items' | 'priceMode' | 'discountPercent' | 'legacyMarkup' | 'inheritedTax' | 'deliveryFee' | 'paymentMode' | 'paymentMethod' | 'editingOrder'>,
+  state: Pick<CartData, 'items' | 'extraCharge' | 'discountAmount' | 'legacyMarkup' | 'inheritedTax' | 'freightStatus' | 'freightAmount' | 'deliveryFee' | 'paymentMode' | 'paymentMethod' | 'editingOrder'>,
 ) => effectiveTotalsFor(state).total;
 
 // Syncs paidAmount to confirmed rules:
@@ -214,7 +225,7 @@ export const createCartStore = () => create<CartState>((set, get) => {
 
   const modeFields = (
     mode: PaymentMode,
-  ): Pick<CartData, 'paymentMode' | 'paymentType' | 'paymentMethod' | 'paidAmount' | 'priceMode' | 'discountPercent'> => {
+  ): Pick<CartData, 'paymentMode' | 'paymentType' | 'paymentMethod' | 'paidAmount' | 'extraCharge' | 'discountAmount'> => {
     const state = get();
     if (mode === 'cod') {
       return {
@@ -222,8 +233,8 @@ export const createCartStore = () => create<CartState>((set, get) => {
         paymentType: 'paid',
         paymentMethod: PAYMENT_METHODS.COD,
         paidAmount: Math.ceil(totalOf({ ...state, paymentMode: 'cod', paymentMethod: PAYMENT_METHODS.COD })),
-        priceMode: state.priceMode,
-        discountPercent: state.discountPercent,
+        extraCharge: state.extraCharge,
+        discountAmount: state.discountAmount,
       };
     }
     if (mode === 'cashdown') {
@@ -235,8 +246,8 @@ export const createCartStore = () => create<CartState>((set, get) => {
           Math.ceil(totalOf({ ...state, paymentMode: 'cashdown', paymentMethod: PAYMENT_METHODS.KBZ_PAY })),
           state.paidAmount || 0,
         ),
-        priceMode: state.priceMode,
-        discountPercent: state.discountPercent,
+        extraCharge: state.extraCharge,
+        discountAmount: state.discountAmount,
       };
     }
     return {
@@ -244,8 +255,8 @@ export const createCartStore = () => create<CartState>((set, get) => {
       paymentType: 'foc',
       paymentMethod: PAYMENT_METHODS.FOC,
       paidAmount: 0,
-      priceMode: 'normal',
-      discountPercent: 0,
+      extraCharge: 0,
+      discountAmount: 0,
     };
   };
 
@@ -290,12 +301,20 @@ export const createCartStore = () => create<CartState>((set, get) => {
     },
     startEdit: (draft) => set({ ...initialData(), ...draft, editingOrder: draft.order }),
 
-    setPriceMode: (priceMode) => {
-      if (isFoc(get().paymentMethod)) return;
-      if (priceMode === 'normal') update({ priceMode, discountPercent: 0 });
-      else update({ priceMode });
+    setDiscountAmount: (amount) => {
+      if (!isFoc(get().paymentMethod) && Number.isFinite(amount) && amount >= 0) update({ discountAmount: amount });
     },
-    setDiscountPercent: (percent) => update({ discountPercent: Number(percent) || 0 }),
+    setFreightStatus: (freightStatus) => {
+      if (freightStatus !== get().freightStatus) update({ freightStatus, freightAmount: 0 });
+    },
+    setFreightAmount: (freightAmount) => {
+      if (get().freightStatus === 'prepaid' && Number.isFinite(freightAmount) && freightAmount >= 0) {
+        update({ freightAmount });
+      }
+    },
+    setExtraCharge: (amount) => {
+      if (!isFoc(get().paymentMethod) && Number.isFinite(amount) && amount >= 0) update({ extraCharge: amount });
+    },
 
     selectPaymentMode: (mode) => {
       const state = get();
@@ -407,7 +426,10 @@ export const createCartStore = () => create<CartState>((set, get) => {
       const sale: CompletedSale = {
         order,
         items: state.items,
-        totals,
+        // An old FOC order can still lack freight fields after a note-only edit.
+        totals: state.editingOrder && isFocOrder && order.freightStatus === undefined && totals.freightStatus === null
+          ? { ...totals, freightStatus: undefined }
+          : totals,
         ...(effectiveTax > 0 ? { tax: effectiveTax } : {}),
         paymentType: mode === 'cashdown' ? 'credit' : mode === 'foc' ? 'foc' : 'paid',
         paymentMethod: state.paymentMethod,
@@ -444,8 +466,10 @@ export const useCart = <T>(selector: (state: CartState) => T) => useStore(useCar
 // Totals for the current cart; memoised so components don't re-render on unrelated changes
 export const useCartTotals = () => {
   const items = useCart((state) => state.items);
-  const priceMode = useCart((state) => state.priceMode);
-  const discountPercent = useCart((state) => state.discountPercent);
+  const freightStatus = useCart((state) => state.freightStatus);
+  const freightAmount = useCart((state) => state.freightAmount);
+  const extraCharge = useCart((state) => state.extraCharge);
+  const discountAmount = useCart((state) => state.discountAmount);
   const legacyMarkup = useCart((state) => state.legacyMarkup);
   const inheritedTax = useCart((state) => state.inheritedTax);
   const deliveryFee = useCart((state) => state.deliveryFee);
@@ -456,15 +480,17 @@ export const useCartTotals = () => {
     () =>
       effectiveTotalsFor({
         items,
-        priceMode,
-        discountPercent,
+        extraCharge,
+        discountAmount,
         legacyMarkup,
         inheritedTax,
         deliveryFee,
+        freightStatus,
+        freightAmount,
         paymentMode,
         paymentMethod,
         editingOrder,
       }),
-    [items, priceMode, discountPercent, legacyMarkup, inheritedTax, deliveryFee, paymentMode, paymentMethod, editingOrder],
+    [items, freightStatus, freightAmount, extraCharge, discountAmount, legacyMarkup, inheritedTax, deliveryFee, paymentMode, paymentMethod, editingOrder],
   );
 };
