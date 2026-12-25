@@ -148,16 +148,20 @@ describe('printerService payment details toggle & header', () => {
     await printerService.printTextReceipt({
       ...sampleReceipt,
       receiptOrderSequence: 1,
+      deli: { category: 'cod', batchNo: 3, number: 'D261226 - 010' },
+      cashierName: 'tester',
       showOrderSignatures: true,
     }, width);
     const column = width === 80 ? 23 : 16;
-    expect(BluetoothEscposPrinter.printText).toHaveBeenCalledWith('0001\n', {});
+    expect(BluetoothEscposPrinter.printText).toHaveBeenCalledWith('D261226 - 010\n', {});
+    expect(BluetoothEscposPrinter.printText).toHaveBeenCalledWith('COD | Batch 3\n', {});
+    expect(BluetoothEscposPrinter.printText).toHaveBeenCalledWith('Voucher opened by: tester\n', {});
     expect(BluetoothEscposPrinter.printAndFeed).toHaveBeenNthCalledWith(1, 120);
     expect(BluetoothEscposPrinter.printColumn).toHaveBeenCalledWith(
       [column, column], [1, 1], ['____________', '____________'], {},
     );
     expect(BluetoothEscposPrinter.printColumn).toHaveBeenCalledWith(
-      [column, column], [1, 1], ['Opened by', 'Packed by'], {},
+      [column, column], [1, 1], ['Packed by', 'Printed by'], {},
     );
     expect(BluetoothEscposPrinter.printAndFeed).toHaveBeenLastCalledWith(150);
   });
@@ -171,7 +175,8 @@ describe('printerService payment details toggle & header', () => {
       expect(BluetoothEscposPrinter.printPic).toHaveBeenCalledWith('sample-image', {
         width: width === 80 ? 576 : 384, left: 0,
       });
-      expect(formatReceiptSequence(receipt)).toBe('10000');
+      expect(formatReceiptSequence(receipt)).toBeUndefined();
+      expect(formatReceiptSequence({ ...receipt, deli: { category: 'cod', number: 'D261226 - 1000', batchNo: 5 } })).toBe('D261226 - 1000');
       expect(formatReceiptSequence(sampleReceipt)).toBeUndefined();
     } finally {
       capture.mockRestore();

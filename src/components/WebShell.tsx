@@ -20,7 +20,7 @@ import { printerService } from '../services/printerService';
 import { ReceiptGalleryPermissionError, saveReceiptPng, validateWebReceiptPng } from '../services/saveReceiptPng';
 import {
   cacheReportPdf, clearReportPdf, pruneReportPdfCache, supportsReportPdfExport, validateReportPdf,
-  type ReportPdfFile,
+  supportsDeliExcel, validateDeliExcel, type ReportPdfFile,
 } from '../services/reportPdfExport';
 import { webBridge } from '../services/webBridge';
 import { usePrinterStore } from '../store/printerStore';
@@ -70,9 +70,11 @@ const INJECTED_JAVASCRIPT = `
   (function() {
     if (window.location.origin === ${JSON.stringify(webAppOrigin)}) {
       window.khitSlikReceiptImageDownload = 1;
+      window.khitSlikDeliReceipt = 1;
     }
     if (${supportsReportPdfExport} && window.location.origin === ${JSON.stringify(webAppOrigin)}) {
       window.khitSlikReportPdfExport = 1;
+      if (${supportsDeliExcel}) window.khitSlikDeliExcelExport = 1;
     }
 
     function syncAuthToken() {
@@ -193,6 +195,7 @@ export default function WebShell() {
   // One web voucher print at a time, so a double tap doesn't print twice
   const printingVoucherRef = useRef(false);
   const savingReceiptImageRef = useRef(false);
+  const [purchaseDialogOpen, setPurchaseDialogOpen] = useState(false);
   const [canGoBack, setCanGoBack] = useState(false);
   const [hasError, setHasError] = useState(false);
   const reportPdfRequest = useRef<string | null>(null);
@@ -221,6 +224,10 @@ export default function WebShell() {
       }
 
       const onBackPress = () => {
+        if (purchaseDialogOpen && webViewRef.current) {
+          webViewRef.current.injectJavaScript("window.dispatchEvent(new Event('purchase-back')); true;");
+          return true;
+        }
         if (canGoBack && webViewRef.current) {
           webViewRef.current.goBack();
           return true;
@@ -237,7 +244,7 @@ export default function WebShell() {
         isFocusedRef.current = false;
         subscription.remove();
       };
-    }, [canGoBack]),
+    }, [canGoBack, purchaseDialogOpen]),
   );
 
   const handleNavigationStateChange = useCallback(
@@ -273,6 +280,11 @@ export default function WebShell() {
       if (!message || !message.type) return;
 
       switch (message.type) {
+        case 'PURCHASE_DIALOG':
+          if (webAppOrigin && new URL(event.nativeEvent.url).origin === webAppOrigin &&
+            typeof message.open === 'boolean') setPurchaseDialogOpen(message.open);
+          break;
+
         case 'SAVE_RECEIPT_IMAGE': {
           if (!isFocusedRef.current || new URL(event.nativeEvent.url).origin !== webAppOrigin ||
             typeof message.requestId !== 'string' || message.requestId.length !== 36) break;
@@ -306,7 +318,10 @@ export default function WebShell() {
           break;
         }
 
+        case 'EXPORT_DELI_XLSX':
         case 'EXPORT_REPORT_PDF': {
+          const excel = message.type === 'EXPORT_DELI_XLSX';
+          if (excel && !supportsDeliExcel) break;
           if (!supportsReportPdfExport || !isFocusedRef.current ||
             !webAppOrigin || new URL(event.nativeEvent.url).origin !== webAppOrigin) break;
 
@@ -326,7 +341,7 @@ export default function WebShell() {
             respond('busy');
             break;
           }
-          const validated = validateReportPdf(message);
+          const validated = excel ? validateDeliExcel(message) : validateReportPdf(message);
           if (validated.status !== 'valid') {
             respond(validated.status);
             break;
@@ -555,8 +570,9 @@ export default function WebShell() {
         allowsInlineMediaPlayback={true}
 
         // UX & Navigation
-        pullToRefreshEnabled={true}
-        allowsBackForwardNavigationGestures={true}
+        onLoadStart={() => setPurchaseDialogOpen(false)}
+        pullToRefreshEnabled={!purchaseDialogOpen}
+        allowsBackForwardNavigationGestures={!purchaseDialogOpen}
         onNavigationStateChange={handleNavigationStateChange}
         onShouldStartLoadWithRequest={handleShouldStartLoad}
 

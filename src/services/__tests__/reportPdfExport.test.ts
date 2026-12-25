@@ -1,5 +1,5 @@
 import RNFS from 'react-native-fs';
-import { cacheReportPdf, pruneReportPdfCache, validateReportPdf } from '../reportPdfExport';
+import { cacheReportPdf, pruneReportPdfCache, validateDeliExcel, validateReportPdf } from '../reportPdfExport';
 
 jest.mock('expo', () => ({ requireOptionalNativeModule: jest.fn() }));
 jest.mock('react-native-fs', () => ({
@@ -77,4 +77,13 @@ describe('report PDF cache', () => {
     expect(RNFS.unlink).toHaveBeenCalledTimes(1);
     expect(RNFS.unlink).toHaveBeenCalledWith(directory);
   });
+});
+
+it('accepts only scoped Deli workbook names and never mixes up the PDF and Excel paths', () => {
+  const file = { requestId, filename: 'KhitSilk-Deli-cashdown-1-20261225-151230.xlsx', base64: 'UEsDBAoAAAAA' };
+  expect(validateDeliExcel(file).status).toBe('valid');
+  expect(validateReportPdf(file).status).toBe('error');
+  expect(validateDeliExcel({ ...file, base64 }).status).toBe('error');
+  expect(validateDeliExcel({ ...file, filename: '../' + file.filename }).status).toBe('error');
+  expect(validateDeliExcel({ ...file, requestId: '../' }).status).toBe('error');
 });

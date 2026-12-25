@@ -13,6 +13,7 @@ interface Props {
 }
 
 export default function ReportPdfExportSheet({ file, onClose }: Props) {
+  const format = file.filename.endsWith('.xlsx') ? 'Excel' : 'PDF';
   const running = useRef(false);
   const [action, setAction] = useState<'save' | 'share' | null>(null);
   const [error, setError] = useState('');
@@ -26,15 +27,15 @@ export default function ReportPdfExportSheet({ file, onClose }: Props) {
       if (nextAction === 'save') {
         if (!await saveReportPdf(file)) return;
         onClose(false);
-        toast.success('PDF သိမ်းပြီးပါပြီ');
+        toast.success(`${format} သိမ်းပြီးပါပြီ`);
       } else {
         await shareReportPdf(file);
         onClose(true);
       }
     } catch {
       setError(nextAction === 'save'
-        ? 'PDF ဖိုင် သိမ်းလို့မရပါ။ နေရာတစ်ခု ရွေးပြီး ထပ်စမ်းပါ။'
-        : 'PDF ဖိုင် မျှဝေလို့မရပါ။ ထပ်စမ်းပါ။');
+        ? `${format} ဖိုင် သိမ်းလို့မရပါ။ နေရာတစ်ခု ရွေးပြီး ထပ်စမ်းပါ။`
+        : `${format} ဖိုင် မျှဝေလို့မရပါ။ ထပ်စမ်းပါ။`);
     } finally {
       running.current = false;
       setAction(null);
@@ -46,7 +47,7 @@ export default function ReportPdfExportSheet({ file, onClose }: Props) {
   };
 
   return (
-    <BottomSheet visible title="PDF အစီရင်ခံစာ" onClose={dismiss}>
+    <BottomSheet visible title={format === "Excel" ? "Deli စာရင်း (Excel)" : "PDF အစီရင်ခံစာ"} onClose={dismiss}>
       <View style={styles.content}>
         <Text style={styles.filename}>{file.filename}</Text>
         {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}

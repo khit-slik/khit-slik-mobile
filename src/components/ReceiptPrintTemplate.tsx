@@ -14,7 +14,7 @@ import {
   THERMAL_TRANSFER_WARNING,
 } from '../features/pos/lib/thermalReceiptNotice';
 import { RECEIPT_FONT } from '../fonts';
-import { formatReceiptSequence, type ReceiptData } from '../services/receiptCaptureService';
+import { formatDeliCaption, formatReceiptSequence, type ReceiptData } from '../services/receiptCaptureService';
 
 // Section order and proportions follow the web app's thermal voucher (VoucherContent.tsx); labels are Burmese.
 // Thermal printers print thin strokes faintly, hence black text at 700-900 weight and no grey.
@@ -73,6 +73,7 @@ export default function ReceiptPrintTemplate({ receipt, paperWidth }: Props) {
   const deliveryLabel = isOutsideYangon(receipt.deliveryRegion) ? 'ဂိတ်ပို့ခ' : 'ပို့ခ';
   const showPaymentDetails = receipt.showPaymentDetails ?? true;
   const sequenceLabel = formatReceiptSequence(receipt);
+  const caption = formatDeliCaption(receipt);
 
   // Right-aligned label and amount, like the web's summary rows
   const summaryRow = (label: string, value: string, strong = false) => (
@@ -244,24 +245,27 @@ export default function ReceiptPrintTemplate({ receipt, paperWidth }: Props) {
         <T style={size.body}>ကျေးဇူးတင်ပါသည်</T>
       </View>
 
-      {/* 9. Double line, the big sequence number and who printed it */}
+      {/* 9. Double line, sequence number and order signatures */}
       <View style={styles.doubleLine}>
         <View style={styles.solidLine} />
         <View style={styles.solidLine} />
       </View>
-      {sequenceLabel && <T style={[styles.sequence, size.sequence]}>{sequenceLabel}</T>}
+      {sequenceLabel && <T adjustsFontSizeToFit numberOfLines={1} style={[styles.sequence, size.sequence]}>{sequenceLabel}</T>}
+      {caption && <T style={[styles.centerText, size.body]}>{caption}</T>}
       {!!receipt.cashierName && (
-        <T style={[styles.centerText, size.body]}>ထုတ်ပေးသူ: {receipt.cashierName}</T>
+        <T style={[styles.centerText, size.body]}>
+          {receipt.showOrderSignatures ? 'ဘောက်ချာဖွင့်ပေးသူ' : 'ထုတ်ပေးသူ'}: {receipt.cashierName}
+        </T>
       )}
       {receipt.showOrderSignatures && (
         <View style={styles.signatures}>
           <View style={styles.signature}>
             <View style={styles.signatureSpace} />
-            <T style={[styles.centerText, size.small]}>ဖွင့်သူလက်မှတ်</T>
+            <T style={[styles.center, size.small]}>ပစ္စည်းထည့်သူ လက်မှတ်</T>
           </View>
           <View style={styles.signature}>
             <View style={styles.signatureSpace} />
-            <T style={[styles.centerText, size.small]}>ထုပ်သူလက်မှတ်</T>
+            <T style={[styles.center, size.small]}>Voucherထုတ်သူ လက်မှတ်</T>
           </View>
         </View>
       )}

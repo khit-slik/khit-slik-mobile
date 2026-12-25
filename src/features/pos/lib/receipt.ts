@@ -105,6 +105,7 @@ export const toReceiptData = (
     dueAmount: foc ? 0 : Math.max(0, totals.total - paidAmount),
     cashierName: cashierName || undefined,
     note: note.trim() || undefined,
+    deli: foc ? undefined : order.deli,
     receiptOrderSequence: order.receiptOrderSequence,
     showOrderSignatures: true,
     ...branding,
@@ -128,6 +129,7 @@ export interface WebVoucher extends Freight {
   deliveryRegion?: string | null;
   deliveryFee?: number;
   tax?: number;
+  deli?: ReceiptData['deli'];
   receiptSequenceNumber?: number;
   receiptOrderSequence?: number;
   isRegularOrder?: boolean;
@@ -193,6 +195,7 @@ export const fromWebVoucher = (
     dueAmount: !foc && (type === 'credit' || isCod(method)) ? Math.max(0, netTotal - (paidAmount || 0)) : 0,
     cashierName: voucher.cashierName || cashierName || undefined,
     note: voucher.note?.trim() || undefined,
+    deli: showOrderSignatures && !foc ? voucher.deli : undefined,
     receiptOrderSequence: showOrderSignatures ? voucher.receiptOrderSequence : undefined,
     showOrderSignatures,
     sequenceNumber: showOrderSignatures ? undefined : getSequenceNumber(voucher.invoiceNumber) ?? voucher.receiptSequenceNumber,

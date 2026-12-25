@@ -9,11 +9,14 @@ const CACHE_LIFETIME_MS = 24 * 60 * 60 * 1000;
 const REQUEST_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const FILENAME = /^report-[a-z]+-(?:all|[0-9]{4}-[0-9]{2}-[0-9]{2})\.pdf$/;
 
+const DELI_FILENAME = /^KhitSilk-Deli-(cashdown|cod)-[1-9][0-9]*-[0-9]{8}-[0-9]{6}\.xlsx$/;
 const nativeExport = Platform.OS === 'android'
-  ? requireOptionalNativeModule<{ saveAsync(requestId: string, filename: string): Promise<boolean> }>('ReportPdfExport')
+  ? requireOptionalNativeModule<{ supportsDeliExcel?: boolean; saveAsync(requestId: string, filename: string): Promise<boolean> }>('ReportPdfExport')
   : null;
 
 export const supportsReportPdfExport = !!nativeExport && !!requireOptionalNativeModule('ExpoSharing');
+
+export const supportsDeliExcel = supportsReportPdfExport && nativeExport?.supportsDeliExcel === true;
 
 export interface ReportPdfFile {
   requestId: string;
@@ -30,14 +33,18 @@ type ExportRequest = {
 type ValidatedReportPdf = { status: 'valid'; filename: string; base64: string } |
   { status: 'error' | 'too_large' };
 
-export const validateReportPdf = ({ requestId, filename, base64 }: ExportRequest): ValidatedReportPdf => {
+export const validateReportPdf = (request: ExportRequest) => validateExport(request, false);
+export const validateDeliExcel = (request: ExportRequest) => validateExport(request, true);
+
+const validateExport = ({ requestId, filename, base64 }: ExportRequest, excel: boolean): ValidatedReportPdf => {
   if (typeof requestId !== 'string' || !REQUEST_ID.test(requestId) ||
-    typeof filename !== 'string' || filename.length > 60 || !FILENAME.test(filename) ||
+    typeof filename !== 'string' || filename.length > 60 || !(excel ? DELI_FILENAME : FILENAME).test(filename) ||
     typeof base64 !== 'string') return { status: 'error' };
 
   if (base64.length > MAX_BASE64_LENGTH) return { status: 'too_large' };
-  // The first five decoded bytes must be %PDF-. The next byte can vary.
-  if (!/^JVBERi[0123]/.test(base64) || base64.length % 4 !== 0 ||
+  // Match the requested format's signature (ZIP local header or %PDF-).
+  const header = excel ? /^UEsDB[A-P]/ : /^JVBERi[0123]/;
+  if (!header.test(base64) || base64.length % 4 !== 0 ||
     !/^[A-Za-z0-9+/]+={0,2}$/.test(base64)) return { status: 'error' };
 
   const padding = base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0;
@@ -81,5 +88,9 @@ export const saveReportPdf = async ({ requestId, filename }: ReportPdfFile): Pro
 export const shareReportPdf = async ({ path }: ReportPdfFile): Promise<void> => {
   const sharing = await import('expo-sharing');
   if (!await sharing.isAvailableAsync()) throw new Error('File sharing is unavailable');
-  await sharing.shareAsync(`file://${path}`, { mimeType: 'application/pdf', dialogTitle: 'PDF မျှဝေမယ်' });
+  const excel = path.endsWith('.xlsx');
+  await sharing.shareAsync(`file://${path}`, {
+    mimeType: excel ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/pdf',
+    dialogTitle: excel ? 'Excel မျှဝေမယ်' : 'PDF မျှဝေမယ်',
+  });
 };

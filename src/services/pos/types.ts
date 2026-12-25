@@ -86,7 +86,14 @@ export interface CreateOrderRequest extends Freight {
   deliveryFee?: number;
 }
 
+export interface DeliNumber {
+  category: 'cashdown' | 'cod';
+  batchNo: number;
+  number: string;
+}
+
 export interface PosOrder extends Freight {
+  deli?: DeliNumber;
   _id: string;
   orderNumber: string;
   deliveryRegion?: string | null;
@@ -118,6 +125,9 @@ export interface OrderLine {
 
 // A saved order, as loaded for editing
 export interface PosOrderDetail extends PosOrder {
+  customerName?: string;
+  customerPhone?: string;
+  customerAddress?: string;
   ordersProducts: OrderLine[];
   subTotal?: number;
   tax?: number;

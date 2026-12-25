@@ -31,6 +31,7 @@ export interface ReceiptData extends Freight {
   changeAmount?: number;
   cashierName?: string;
   note?: string;
+  deli?: import('./pos/types').DeliNumber;
   receiptOrderSequence?: number;
   showOrderSignatures?: boolean;
   // The previous footer number on pre-order receipts.
@@ -43,8 +44,14 @@ export interface ReceiptData extends Freight {
   showPaymentDetails?: boolean;
 }
 
-export const formatReceiptSequence = ({ receiptOrderSequence, sequenceNumber }: ReceiptData) => {
-  if (receiptOrderSequence != null) return String(receiptOrderSequence).padStart(4, '0');
+export const formatDeliCaption = (receipt: ReceiptData, textMode = false) => {
+  const { deli } = receipt;
+  if (!deli || receipt.isFoc || !receipt.showOrderSignatures) return undefined;
+  return `${deli.category === 'cod' ? 'COD' : 'Cashdown'} | ${textMode ? 'Batch' : 'အကြိမ်'} ${deli.batchNo}`;
+};
+
+export const formatReceiptSequence = ({ deli, isFoc, showOrderSignatures, sequenceNumber }: ReceiptData) => {
+  if (showOrderSignatures) return isFoc ? undefined : deli?.number;
   if (sequenceNumber != null) return `#${String(sequenceNumber).padStart(4, '0')}`;
   return undefined;
 };

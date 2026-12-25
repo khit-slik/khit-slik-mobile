@@ -19,6 +19,7 @@ import kotlinx.coroutines.withContext
 class ReportPdfExportModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("ReportPdfExport")
+    Constant("supportsDeliExcel") { true }
 
     lateinit var documentLauncher: AppContextActivityResultLauncher<String, DocumentResult>
 
@@ -28,13 +29,13 @@ class ReportPdfExportModule : Module() {
 
     AsyncFunction("saveAsync") Coroutine { requestId: String, filename: String ->
       require(REQUEST_ID.matches(requestId)) { "Invalid report request ID" }
-      require(FILENAME.matches(filename)) { "Invalid report filename" }
+      require(FILENAME.matches(filename) || DELI_FILENAME.matches(filename)) { "Invalid report filename" }
 
       val context = appContext.reactContext ?: throw Exceptions.ReactContextLost()
       val source = withContext(Dispatchers.IO) {
         val directory = File(context.cacheDir, "report-pdf/$requestId").canonicalFile
         val file = File(directory, filename).canonicalFile
-        if (file.parentFile != directory || !file.isFile) throw IOException("Report PDF is missing")
+        if (file.parentFile != directory || !file.isFile) throw IOException("Report file is missing")
         file
       }
 
@@ -65,7 +66,11 @@ class ReportPdfExportModule : Module() {
     override fun createIntent(context: Context, input: String) =
       Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
         addCategory(Intent.CATEGORY_OPENABLE)
-        type = "application/pdf"
+        type = if (input.endsWith(".xlsx")) {
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        } else {
+          "application/pdf"
+        }
         putExtra(Intent.EXTRA_TITLE, input)
       }
 
@@ -75,6 +80,7 @@ class ReportPdfExportModule : Module() {
 
   private companion object {
     val REQUEST_ID = Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+    val DELI_FILENAME = Regex("""KhitSilk-Deli-(cashdown|cod)-[1-9][0-9]*-[0-9]{8}-[0-9]{6}\.xlsx""")
     val FILENAME = Regex("""report-[a-z]+-(all|[0-9]{4}-[0-9]{2}-[0-9]{2})\.pdf""")
   }
 }
