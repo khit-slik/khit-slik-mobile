@@ -195,6 +195,7 @@ export default function WebShell() {
   // One web voucher print at a time, so a double tap doesn't print twice
   const printingVoucherRef = useRef(false);
   const savingReceiptImageRef = useRef(false);
+  const [cancellationOpen, setCancellationOpen] = useState(false);
   const [purchaseDialogOpen, setPurchaseDialogOpen] = useState(false);
   const [canGoBack, setCanGoBack] = useState(false);
   const [hasError, setHasError] = useState(false);
@@ -224,6 +225,10 @@ export default function WebShell() {
       }
 
       const onBackPress = () => {
+        if (cancellationOpen && webViewRef.current) {
+          webViewRef.current.injectJavaScript("window.dispatchEvent(new Event('cancellation-back')); true;");
+          return true;
+        }
         if (purchaseDialogOpen && webViewRef.current) {
           webViewRef.current.injectJavaScript("window.dispatchEvent(new Event('purchase-back')); true;");
           return true;
@@ -244,7 +249,7 @@ export default function WebShell() {
         isFocusedRef.current = false;
         subscription.remove();
       };
-    }, [canGoBack, purchaseDialogOpen]),
+    }, [canGoBack, purchaseDialogOpen, cancellationOpen]),
   );
 
   const handleNavigationStateChange = useCallback(
@@ -280,6 +285,11 @@ export default function WebShell() {
       if (!message || !message.type) return;
 
       switch (message.type) {
+        case 'CANCELLATION_DIALOG':
+          if (webAppOrigin && new URL(event.nativeEvent.url).origin === webAppOrigin &&
+            typeof message.open === 'boolean') setCancellationOpen(message.open);
+          break;
+
         case 'PURCHASE_DIALOG':
           if (webAppOrigin && new URL(event.nativeEvent.url).origin === webAppOrigin &&
             typeof message.open === 'boolean') setPurchaseDialogOpen(message.open);
@@ -570,9 +580,9 @@ export default function WebShell() {
         allowsInlineMediaPlayback={true}
 
         // UX & Navigation
-        onLoadStart={() => setPurchaseDialogOpen(false)}
-        pullToRefreshEnabled={!purchaseDialogOpen}
-        allowsBackForwardNavigationGestures={!purchaseDialogOpen}
+        onLoadStart={() => { setPurchaseDialogOpen(false); setCancellationOpen(false); }}
+        pullToRefreshEnabled={!purchaseDialogOpen && !cancellationOpen}
+        allowsBackForwardNavigationGestures={!purchaseDialogOpen && !cancellationOpen}
         onNavigationStateChange={handleNavigationStateChange}
         onShouldStartLoadWithRequest={handleShouldStartLoad}
 

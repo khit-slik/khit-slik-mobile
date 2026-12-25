@@ -1,3 +1,4 @@
+import { CancellationWarning, useCancellationCount } from './CancellationWarning';
 import FreightField from './FreightField';
 import { freightLabel } from '../../../../services/freight';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -86,6 +87,7 @@ export default function CheckoutForm({ title, submitLabel, onSubmit, onClose: cl
   const [isChannelPickerOpen, setIsChannelPickerOpen] = useState(false);
   const [isRegionPickerOpen, setIsRegionPickerOpen] = useState(false);
   const [isTownshipPickerOpen, setIsTownshipPickerOpen] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const [isAddCustomerOpen, setIsAddCustomerOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -107,7 +109,7 @@ export default function CheckoutForm({ title, submitLabel, onSubmit, onClose: cl
   }, [loadingChannels]);
 
   const hasOpenSheet =
-    isPickerOpen || isAddCustomerOpen || isChannelPickerOpen || isRegionPickerOpen || isTownshipPickerOpen;
+    showHistory || isPickerOpen || isAddCustomerOpen || isChannelPickerOpen || isRegionPickerOpen || isTownshipPickerOpen;
   const deliveryFeeInputRef = useRef<TextInput>(null);
   const extraInputRef = useRef<TextInput>(null);
   const discountInputRef = useRef<TextInput>(null);
@@ -137,6 +139,10 @@ export default function CheckoutForm({ title, submitLabel, onSubmit, onClose: cl
   useEffect(() => {
     if (isEmpty) close();
   }, [isEmpty, close]);
+  const selectedCustomer = personas.find((p) => p._id === cart.creditPersonId) ?? null;
+  const status = useCancellationCount(cart.creditPersonId, selectedCustomer?.cancelledOrderCount);
+  const pickerPersonas = useMemo(() => personas.map(person => person._id === cart.creditPersonId && status.count != null
+    ? { ...person, cancelledOrderCount: status.count } : person), [personas, cart.creditPersonId, status.count]);
   if (isEmpty) return null;
 
   const activeMode =
@@ -157,7 +163,7 @@ export default function CheckoutForm({ title, submitLabel, onSubmit, onClose: cl
   const kpayModeLocked = isCashdownKpayModeLocked(cart.editingOrder);
   const cashdownPaymentPending = cashdown && cashdownPaymentIsPending(cart.editingOrder);
   const noUpfrontPayment = cod || foc || cashdownPaymentPending || hasNoUpfrontPayment(cart.paymentMethod);
-  const selectedCustomer = personas.find((p) => p._id === cart.creditPersonId) ?? null;
+
 
   const input: CheckoutInput = {
     items: cart.items,
@@ -240,7 +246,7 @@ export default function CheckoutForm({ title, submitLabel, onSubmit, onClose: cl
                 <TouchableOpacity style={styles.customerField} onPress={() => openSheet(setIsPickerOpen)}>
                   <Ionicons name="person-outline" size={18} color={colors.textMuted} />
                   <Text
-                    style={[styles.customerText, !selectedCustomer && styles.placeholder]}
+                    style={[styles.customerText, !selectedCustomer && styles.placeholder, status.warn && { color: colors.danger, fontWeight: '700' }]}
                     numberOfLines={1}
                   >
                     {selectedCustomer ? customerLabel(selectedCustomer) : 'အမည် သို့မဟုတ် ဖုန်းဖြင့် ရှာမယ်...'}
@@ -264,6 +270,11 @@ export default function CheckoutForm({ title, submitLabel, onSubmit, onClose: cl
                   <Text style={styles.addCustomerText}>{isTablet ? 'အသစ်ထည့်မယ်' : 'အသစ်'}</Text>
                 </TouchableOpacity>
               </View>
+              {!!cart.creditPersonId && (
+                <CancellationWarning key={cart.creditPersonId} customerId={cart.creditPersonId}
+                  status={status} visible={showHistory} onOpen={() => openSheet(setShowHistory)}
+                  onClose={() => setShowHistory(false)} />
+              )}
               {!!selectedCustomer?.address && (
                 <Text style={styles.hint}>လိပ်စာ: {selectedCustomer.address}</Text>
               )}
@@ -513,7 +524,7 @@ export default function CheckoutForm({ title, submitLabel, onSubmit, onClose: cl
 
       <CustomerPicker
         visible={isPickerOpen}
-        personas={personas}
+        personas={pickerPersonas}
         isLoading={personasLoading}
         selectedId={cart.creditPersonId}
         onSelect={(id) => cart.setCustomer(personas.find((persona) => persona._id === id) ?? null)}

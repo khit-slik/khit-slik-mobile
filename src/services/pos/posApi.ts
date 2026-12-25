@@ -1,6 +1,7 @@
 import { api, getErrorMessage } from '../api/client';
 import type {
   ApiResponse,
+  CancelledOrdersResponse,
   CreateCreditPersonaPayload,
   CreateOrderRequest,
   CreditPersona,
@@ -130,3 +131,14 @@ export const fetchShopSettings = async (): Promise<ApiResponse<ShopSettings | nu
     return failure(error, 'Failed to fetch shop settings', null);
   }
 };
+
+export async function fetchCancellationCount(id: string): Promise<number | undefined> {
+  const result = await api.get<ApiResponse<CreditPersona>>('/credit-persona/' + id);
+  if (result.success && Number.isSafeInteger(result.data?.cancelledOrderCount)) return result.data.cancelledOrderCount;
+  return undefined;
+}
+
+export const fetchCancelledOrders = (customerId: string, page: number) =>
+  api.get<CancelledOrdersResponse>('/orders', {
+    customerId, orderStatus: 'cancelled', includePreOrders: 'false', sortBy: 'cancellation.at', page, limit: 20,
+  });

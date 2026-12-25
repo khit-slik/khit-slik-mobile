@@ -85,7 +85,7 @@ export default function CustomerPicker({
           return (
             <TouchableOpacity style={[styles.item, selected && styles.itemSelected]} onPress={() => choose(item._id)}>
               <View style={styles.itemInfo}>
-                <Text style={[styles.name, selected && styles.selectedText]}>{item.name}</Text>
+                <Text style={[styles.name, selected && styles.selectedText, (item.cancelledOrderCount ?? 0) >= 2 && styles.warning]}>{item.name}</Text>
                 {!!item.phone && (
                   <Text style={styles.detail}>
                     {item.phone}
@@ -178,6 +178,7 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     fontStyle: 'italic',
   },
+  warning: { color: colors.danger },
   selectedText: {
     color: colors.primary,
     fontWeight: '700',

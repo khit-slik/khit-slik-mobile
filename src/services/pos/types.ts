@@ -160,6 +160,7 @@ export interface UpdateOrderRequest extends Omit<CreateOrderRequest, 'ordersProd
 }
 
 export interface CreditPersona {
+  cancelledOrderCount?: number;
   _id: string;
   name: string;
   phone: string;
@@ -215,4 +216,16 @@ export interface ShopSettings {
   brandingProfiles?: BrandingProfile[];
   currency?: string;
   taxRate?: number;
+}
+
+export interface CancelledOrdersResponse extends ApiResponse<(PosOrderDetail & {
+  cancellation?: {
+    at?: string;
+    by?: PersonRef | string | null;
+    reason?: string;
+    confirmedAmount?: number | null;
+  };
+})[]> {
+  cancelledTotals: { orderCount: number; itemQuantity: number; totalAmount: number };
+  pagination: Pagination;
 }
