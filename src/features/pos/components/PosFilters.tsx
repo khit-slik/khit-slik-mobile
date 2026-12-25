@@ -75,7 +75,7 @@ export default function PosFilters({
           ) : (
             <Ionicons name="refresh" size={17} color={colors.primary} />
           )}
-          <Text style={styles.refreshText}>ပြန်စစ်မယ်</Text>
+          <Text style={styles.refreshText}>စာရင်းပြန်စစ်မယ်</Text>
         </TouchableOpacity>
       </View>
 

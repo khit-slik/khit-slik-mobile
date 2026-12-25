@@ -253,7 +253,7 @@ export default function NotificationScreen() {
           <Text style={styles.errorText}>{error}</Text>
           <TouchableOpacity style={styles.emptyStateBtn} activeOpacity={0.85} onPress={handleRefresh}>
             <Ionicons name="refresh" size={19} color="#ffffff" />
-            <Text style={styles.emptyStateBtnText}>ပြန်စစ်မယ်</Text>
+            <Text style={styles.emptyStateBtnText}>စာရင်းပြန်စစ်မယ်</Text>
           </TouchableOpacity>
         </View>
       );
@@ -444,7 +444,7 @@ export default function NotificationScreen() {
                 ) : (
                   <Ionicons name="refresh" size={18} color={PRIMARY} />
                 )}
-                <Text style={styles.refreshPillBtnText}>ပြန်စစ်မယ်</Text>
+                <Text style={styles.refreshPillBtnText}>စာရင်းပြန်စစ်မယ်</Text>
               </TouchableOpacity>
             </View>
           </View>
