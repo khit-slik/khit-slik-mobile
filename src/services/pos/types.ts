@@ -88,6 +88,7 @@ export interface CreateOrderRequest extends Freight {
 export interface PosOrder extends Freight {
   _id: string;
   orderNumber: string;
+  deliveryRegion?: string | null;
   receiptOrderSequence?: number;
   salesChannel?: string;
   [key: string]: unknown;
@@ -131,7 +132,6 @@ export interface PosOrderDetail extends PosOrder {
   createdAt?: string;
   creditPersonId?: PersonRef | string | null;
   customerId?: PersonRef | string | null;
-  deliveryRegion?: string | null;
   deliveryTownship?: string | null;
   deliveryFee?: number;
   paymentVerificationStatus?: 'unverified' | 'partial' | 'verified';

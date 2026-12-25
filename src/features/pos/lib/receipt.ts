@@ -97,6 +97,7 @@ export const toReceiptData = (
     extraCharge: totals.extraCharge,
     markup: totals.markupAmount,
     ...(sale.tax ? { tax: sale.tax } : {}),
+    deliveryRegion: order.deliveryRegion,
     deliveryFee: totals.deliveryFee || undefined,
     netTotal: totals.total,
     paidAmount,
@@ -124,6 +125,7 @@ export interface WebVoucher extends Freight {
   salesChannel?: string;
   note?: string;
   serviceCharge?: number;
+  deliveryRegion?: string | null;
   deliveryFee?: number;
   tax?: number;
   receiptSequenceNumber?: number;
@@ -182,6 +184,7 @@ export const fromWebVoucher = (
     // Orders don't store a markup; it's whatever the total is above subtotal less discount plus charges
     markup: excess >= 1 ? Math.round(excess * 100) / 100 : 0,
     serviceCharge,
+    deliveryRegion: voucher.deliveryRegion,
     deliveryFee: deliveryFee || undefined,
     tax,
     netTotal,

@@ -34,7 +34,6 @@ export interface PreOrder extends PosOrder {
   customerName?: string;
   customerPhone?: string;
   customerAddress?: string;
-  deliveryRegion?: string | null;
   deliveryTownship?: string | null;
   deliveryFee?: number;
 }

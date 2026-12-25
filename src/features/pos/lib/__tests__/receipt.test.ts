@@ -56,6 +56,12 @@ const settings: ShopSettings = {
 };
 
 describe('toReceiptData', () => {
+  it('keeps the delivery region from the saved order for thermal printing', () => {
+    const saved = sale();
+    saved.order.deliveryRegion = 'mandalay';
+    expect(toReceiptData(saved).deliveryRegion).toBe('mandalay');
+  });
+
   it('uses the saved sales channel and leaves it absent on older orders', () => {
     const order = { ...sale().order, salesChannel: 'TikTok' };
     expect(toReceiptData(sale({ order })).salesChannel).toBe('TikTok');

@@ -128,6 +128,15 @@ describe('printerService payment details toggle & header', () => {
     expect(columns.some((row: string[]) => row[0] === 'Mark Up:')).toBe(false);
   });
 
+  it('uses the gate delivery label on out-of-Yangon text receipts', async () => {
+    await printerService.printTextReceipt({
+      ...sampleReceipt, deliveryRegion: 'bago', deliveryFee: 3000, netTotal: 25000,
+    }, 58);
+    const rows = (BluetoothEscposPrinter.printColumn as jest.Mock).mock.calls.map(call => call[2]);
+    expect(rows).toContainEqual(['Gate delivery fee:', '+3,000']);
+    expect(rows).toContainEqual(['TOTAL:', '25,000']);
+  });
+
   it.each([58, 80] as const)('prints only a selected channel in %s mm text mode', async (width) => {
     await printerService.printTextReceipt(sampleReceipt, width);
     expect(BluetoothEscposPrinter.printText).not.toHaveBeenCalledWith(expect.stringContaining('Channel:'), {});

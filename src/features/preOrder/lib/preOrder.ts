@@ -1,4 +1,5 @@
 import { Freight, readFreight } from '../../../services/freight';
+import { YANGON_REGION_CODE } from '../../../services/deliveryRegion';
 import type { CreditPersona, PosProduct } from '../../../services/pos/types';
 import type {
   PreOrder,
@@ -20,7 +21,7 @@ import {
 // in yet), a price per line that follows the wholesale tiers until the cashier types one, a required
 // customer, an optional deposit, expected date and delivery.
 
-export const YANGON_REGION_CODE = 'yangon';
+export { YANGON_REGION_CODE };
 
 export interface PreOrderItem {
   product: PosProduct;

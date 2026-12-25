@@ -1,4 +1,5 @@
 import { focShipping, freightLabel } from '../services/freight';
+import { isOutsideYangon } from '../services/deliveryRegion';
 import React, { useMemo } from 'react';
 import { StyleSheet, Text, TextProps, View } from 'react-native';
 
@@ -69,6 +70,7 @@ export default function ReceiptPrintTemplate({ receipt, paperWidth }: Props) {
 
   const items = receipt.items || [];
   const shipping = focShipping(receipt);
+  const deliveryLabel = isOutsideYangon(receipt.deliveryRegion) ? 'ဂိတ်ပို့ခ' : 'ပို့ခ';
   const showPaymentDetails = receipt.showPaymentDetails ?? true;
   const sequenceLabel = formatReceiptSequence(receipt);
 
@@ -186,14 +188,14 @@ export default function ReceiptPrintTemplate({ receipt, paperWidth }: Props) {
         {!!receipt.serviceCharge &&
           receipt.serviceCharge > 0 &&
           summaryRow('ဝန်ဆောင်ခ', amount(receipt.serviceCharge))}
-        {!!receipt.deliveryFee && receipt.deliveryFee > 0 && summaryRow('ပို့ခ', `+${amount(receipt.deliveryFee)}`)}
+        {!!receipt.deliveryFee && receipt.deliveryFee > 0 && summaryRow(deliveryLabel, `+${amount(receipt.deliveryFee)}`)}
         {!!receipt.freightStatus && (
           <View style={styles.summaryRow}>
             <T style={[styles.freightLabel, size.body]}>တန်ဆာခ</T>
             <T style={[styles.freightValue, size.body]}>{freightLabel(receipt)}</T>
           </View>
         )}
-        {shipping > 0 && summaryRow('ပို့ခနှင့် တန်ဆာခ စုစုပေါင်း', amount(shipping), true)}
+        {shipping > 0 && summaryRow(`${deliveryLabel}နှင့် တန်ဆာခ စုစုပေါင်း`, amount(shipping), true)}
         {!!receipt.tax && receipt.tax > 0 && summaryRow('အခွန်', amount(receipt.tax))}
       </View>
 

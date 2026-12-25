@@ -26,6 +26,7 @@ export const printPreOrder = async (saved: SavedPreOrder) => {
     extraCharge: totals.extraCharge,
     tax: order.tax || 0,
     discountAmount: totals.discountAmount,
+    deliveryRegion: order.deliveryRegion,
     deliveryFee: totals.deliveryFee,
     freightStatus: totals.freightStatus,
     freightAmount: totals.freightAmount,

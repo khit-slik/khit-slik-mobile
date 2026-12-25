@@ -1,4 +1,5 @@
 import { focShipping } from './freight';
+import { isOutsideYangon } from './deliveryRegion';
 import { AppState, DeviceEventEmitter, Platform, PermissionsAndroid, NativeModules } from 'react-native';
 import RNFS from 'react-native-fs';
 import { BluetoothManager, BluetoothEscposPrinter } from 'react-native-bluetooth-escpos-printer';
@@ -453,11 +454,12 @@ export const printerService = {
     if (receipt.extraCharge) await totalRow('Extra Charge:', `+${amount(receipt.extraCharge)}`);
     if (receipt.markup) await totalRow('Mark Up:', `+${amount(receipt.markup)}`);
     if (receipt.serviceCharge) await totalRow('Service charge:', amount(receipt.serviceCharge));
-    if (receipt.deliveryFee) await totalRow('Delivery fee:', `+${amount(receipt.deliveryFee)}`);
+    const gateDelivery = isOutsideYangon(receipt.deliveryRegion);
+    if (receipt.deliveryFee) await totalRow(gateDelivery ? 'Gate delivery fee:' : 'Delivery fee:', `+${amount(receipt.deliveryFee)}`);
     if (receipt.freightStatus === 'collect') await totalRow('Freight:', 'Collect');
     if (receipt.freightStatus === 'prepaid') await totalRow('Freight (prepaid):', amount(receipt.freightAmount));
     const shipping = focShipping(receipt);
-    if (shipping > 0) await totalRow('Delivery + freight:', amount(shipping));
+    if (shipping > 0) await totalRow(gateDelivery ? 'Gate fee + freight:' : 'Delivery + freight:', amount(shipping));
     if (receipt.tax) await totalRow('Tax:', amount(receipt.tax));
     await line(separator.trimEnd());
     if (receipt.isFoc && receipt.freightStatus !== undefined) {

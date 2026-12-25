@@ -22,6 +22,7 @@ export interface ReceiptData extends Freight {
   extraCharge?: number;
   markup?: number;
   serviceCharge?: number;
+  deliveryRegion?: string | null;
   deliveryFee?: number;
   tax?: number;
   netTotal: number;
