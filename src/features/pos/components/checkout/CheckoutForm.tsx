@@ -6,7 +6,6 @@ import {
   Keyboard,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -46,6 +45,7 @@ import { colors, formatMMK, TABLET_MIN_WIDTH } from '../../theme';
 import OptionPickerSheet from '../OptionPickerSheet';
 import OrderDateField from '../OrderDateField';
 import AddCustomerSheet from './AddCustomerSheet';
+import CheckoutBackdrop from './CheckoutBackdrop';
 import CustomerPicker, { customerLabel } from './CustomerPicker';
 import OptionCard from './OptionCard';
 
@@ -208,8 +208,7 @@ export default function CheckoutForm({ title, submitLabel, onSubmit, onClose: cl
 
   return (
     <SafeAreaView style={styles.overlay} edges={['top', 'bottom', 'left', 'right']}>
-      {/* Tapping outside the card closes it; the cart is kept */}
-      <Pressable style={StyleSheet.absoluteFill} onPress={handleClose} />
+      <CheckoutBackdrop />
       <KeyboardAvoidingView
         style={styles.avoider}
         behavior="padding"
@@ -224,7 +223,7 @@ export default function CheckoutForm({ title, submitLabel, onSubmit, onClose: cl
                 ပစ္စည်းများ: {totals.itemCount} ခု | စုစုပေါင်း: {formatMMK(foc ? totals.subtotal : totals.total)}
               </Text>
             </View>
-            <TouchableOpacity onPress={handleClose} style={styles.closeButton} hitSlop={8}>
+            <TouchableOpacity accessibilityLabel="ပိတ်မယ်" onPress={handleClose} style={styles.closeButton} hitSlop={8}>
               <Ionicons name="close" size={18} color={colors.textMuted} />
             </TouchableOpacity>
           </View>

@@ -52,7 +52,7 @@ export default function RootLayout() {
           <Stack.Screen name="notification-settings" />
           <Stack.Screen name="pos/index" />
           {/* Popups over the product grid, which stays visible (dimmed) underneath */}
-          <Stack.Screen name="pos/checkout" options={{ presentation: 'transparentModal', animation: 'fade' }} />
+          <Stack.Screen name="pos/checkout" options={{ presentation: 'transparentModal', animation: 'fade', gestureEnabled: false }} />
           <Stack.Screen
             name="pos/success"
             options={{ presentation: 'transparentModal', animation: 'fade', gestureEnabled: false }}
@@ -60,14 +60,14 @@ export default function RootLayout() {
           {/* Editing a saved order: the same grid and popups, on a cart of its own.
               No swipe back, so the changes are only dropped through the leave prompt. */}
           <Stack.Screen name="order-edit/[id]" options={{ gestureEnabled: false }} />
-          <Stack.Screen name="order-edit/checkout" options={{ presentation: 'transparentModal', animation: 'fade' }} />
+          <Stack.Screen name="order-edit/checkout" options={{ presentation: 'transparentModal', animation: 'fade', gestureEnabled: false }} />
           <Stack.Screen
             name="order-edit/success"
             options={{ presentation: 'transparentModal', animation: 'fade', gestureEnabled: false }}
           />
           {/* Pre-orders: the POS grid and popups on a pre-order form of their own, new and edit */}
           <Stack.Screen name="pre-order/index" />
-          <Stack.Screen name="pre-order/checkout" options={{ presentation: 'transparentModal', animation: 'fade' }} />
+          <Stack.Screen name="pre-order/checkout" options={{ presentation: 'transparentModal', animation: 'fade', gestureEnabled: false }} />
           <Stack.Screen
             name="pre-order/success"
             options={{ presentation: 'transparentModal', animation: 'fade', gestureEnabled: false }}
@@ -75,7 +75,7 @@ export default function RootLayout() {
           <Stack.Screen name="pre-order-edit/[id]" options={{ gestureEnabled: false }} />
           <Stack.Screen
             name="pre-order-edit/checkout"
-            options={{ presentation: 'transparentModal', animation: 'fade' }}
+            options={{ presentation: 'transparentModal', animation: 'fade', gestureEnabled: false }}
           />
           <Stack.Screen
             name="pre-order-edit/success"

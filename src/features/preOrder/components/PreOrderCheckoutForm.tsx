@@ -6,7 +6,6 @@ import {
   Keyboard,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -23,6 +22,7 @@ import type { CreditPersona } from '../../../services/pos/types';
 import { usePreOrder, usePreOrderTotals } from '../../../store/preOrderStore';
 import { toast } from '../../../store/toastStore';
 import AddCustomerSheet from '../../pos/components/checkout/AddCustomerSheet';
+import CheckoutBackdrop from '../../pos/components/checkout/CheckoutBackdrop';
 import CustomerPicker from '../../pos/components/checkout/CustomerPicker';
 import OptionCard from '../../pos/components/checkout/OptionCard';
 import OptionPickerSheet from '../../pos/components/OptionPickerSheet';
@@ -167,8 +167,7 @@ export default function PreOrderCheckoutForm({ title, submitLabel, onSubmit, onC
 
   return (
     <SafeAreaView style={styles.overlay} edges={['top', 'bottom', 'left', 'right']}>
-      {/* Tapping outside the card closes it; the form is kept */}
-      <Pressable style={StyleSheet.absoluteFill} onPress={handleClose} />
+      <CheckoutBackdrop />
       <KeyboardAvoidingView
         style={styles.avoider}
         behavior="padding"
@@ -183,7 +182,7 @@ export default function PreOrderCheckoutForm({ title, submitLabel, onSubmit, onC
                 ပစ္စည်းများ: {totals.itemCount} ခု | ကျသင့်ငွေ {formatMMK(totals.total)}
               </Text>
             </View>
-            <TouchableOpacity onPress={handleClose} style={styles.closeButton} hitSlop={8}>
+            <TouchableOpacity accessibilityLabel="ပိတ်မယ်" onPress={handleClose} style={styles.closeButton} hitSlop={8}>
               <Ionicons name="close" size={18} color={colors.textMuted} />
             </TouchableOpacity>
           </View>
