@@ -69,7 +69,9 @@ describe('toReceiptData', () => {
   });
 
   it('maps a paid sale with wholesale prices per line', () => {
-    expect(toReceiptData(sale(), { cashierName: 'Ko Aung' })).toEqual({
+    const original = sale();
+    original.order.soldBy = { name: 'Ko Aung' };
+    expect(toReceiptData(original)).toEqual({
       invoiceNo: 'ORD-2026-10-23-000042',
       date: '23/10/2026 09:05',
       customerName: undefined,
@@ -284,6 +286,17 @@ describe('fromWebVoucher', () => {
     customerName: 'U Ba',
     customerPhone: '09-5',
   };
+
+  it('uses the seller on the order, never a substitute for a missing account', () => {
+    const original = sale();
+    expect(toReceiptData(original).cashierName).toBe('—');
+    original.order.soldBy = { name: '  မမ  ' };
+    expect(toReceiptData(original).cashierName).toBe('မမ');
+    original.order.soldBy = null;
+    expect(toReceiptData(original).cashierName).toBe('—');
+    expect(fromWebVoucher({ ...voucher, cashierName: '  ' }).cashierName).toBe('—');
+    expect(fromWebVoucher({ ...voucher, cashierName: undefined, isRegularOrder: false }).cashierName).toBe('—');
+  });
 
   it('keeps freight separate from markup and prints zero distinctly from collect', () => {
     const r = fromWebVoucher({ ...voucher, freightStatus: 'prepaid', freightAmount: 4000, total: 6700 });

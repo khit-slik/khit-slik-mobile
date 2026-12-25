@@ -1,6 +1,6 @@
 import { Freight, readFreight } from '../../../services/freight';
 import type { ReceiptData } from '../../../services/receiptCaptureService';
-import type { ShopSettings } from '../../../services/pos/types';
+import type { PosOrder, ShopSettings } from '../../../services/pos/types';
 import type { CompletedSale } from '../../../store/cartStore';
 import { isFoc, PaymentType } from './checkout';
 import { fromApiPaymentMethod, isCod, PAYMENT_METHODS, SELECTABLE_PAYMENT_METHODS } from './paymentMethods';
@@ -62,9 +62,11 @@ export const getPaymentLabel = (sale: Pick<CompletedSale, 'paymentType' | 'payme
   return SELECTABLE_PAYMENT_METHODS.find((m) => m.id === resolved)?.label ?? resolved;
 };
 
+export const receiptSeller = (order: PosOrder) => order.soldBy?.name?.trim() || '—';
+
 export const toReceiptData = (
   sale: CompletedSale,
-  { branding = {}, cashierName }: { branding?: ReceiptBranding; cashierName?: string } = {},
+  { branding = {} }: { branding?: ReceiptBranding } = {},
 ): ReceiptData => {
   const { order, items, totals, paidAmount, customer, note, completedAt } = sale;
 
@@ -103,7 +105,7 @@ export const toReceiptData = (
     paidAmount,
     changeAmount: foc ? 0 : getChangeAmount(paidAmount, totals.total),
     dueAmount: foc ? 0 : Math.max(0, totals.total - paidAmount),
-    cashierName: cashierName || undefined,
+    cashierName: receiptSeller(order),
     note: note.trim() || undefined,
     deli: foc ? undefined : order.deli,
     receiptOrderSequence: order.receiptOrderSequence,
@@ -147,8 +149,7 @@ export const fromWebVoucher = (
     paymentType,
     paymentMethod,
     branding = {},
-    cashierName,
-  }: { paymentType?: PaymentType; paymentMethod?: string; branding?: ReceiptBranding; cashierName?: string } = {},
+  }: { paymentType?: PaymentType; paymentMethod?: string; branding?: ReceiptBranding } = {},
 ): ReceiptData => {
   const method = fromApiPaymentMethod(paymentMethod);
   const type: PaymentType =
@@ -193,7 +194,7 @@ export const fromWebVoucher = (
     paidAmount,
     changeAmount: type === 'paid' && !foc ? (voucher.change ?? getChangeAmount(paidAmount || 0, netTotal)) : 0,
     dueAmount: !foc && (type === 'credit' || isCod(method)) ? Math.max(0, netTotal - (paidAmount || 0)) : 0,
-    cashierName: voucher.cashierName || cashierName || undefined,
+    cashierName: voucher.cashierName?.trim() || '—',
     note: voucher.note?.trim() || undefined,
     deli: showOrderSignatures && !foc ? voucher.deli : undefined,
     receiptOrderSequence: showOrderSignatures ? voucher.receiptOrderSequence : undefined,

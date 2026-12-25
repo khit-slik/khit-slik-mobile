@@ -93,6 +93,7 @@ export interface DeliNumber {
 }
 
 export interface PosOrder extends Freight {
+  soldBy?: { _id?: string; name?: string | null } | null;
   deli?: DeliNumber;
   _id: string;
   orderNumber: string;

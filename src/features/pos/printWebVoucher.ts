@@ -1,5 +1,4 @@
 import { printerService } from '../../services/printerService';
-import { useAuthStore } from '../../store/authStore';
 import { useShopStore } from '../../store/shopStore';
 import { fromWebVoucher, PaymentType, resolveBranding, WebVoucher } from './lib';
 
@@ -15,7 +14,6 @@ export const printWebVoucher = async (
   const receipt = fromWebVoucher(voucher, {
     ...order,
     branding: resolveBranding(settings, receiptSlot),
-    cashierName: useAuthStore.getState().userName ?? undefined,
   });
   await printerService.printReceipt(receipt);
 };

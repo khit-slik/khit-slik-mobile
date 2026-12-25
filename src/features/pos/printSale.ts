@@ -1,9 +1,8 @@
 import { printerService } from '../../services/printerService';
-import { useAuthStore } from '../../store/authStore';
 import type { CompletedSale } from '../../store/cartStore';
 import { useShopStore } from '../../store/shopStore';
 import { fetchOrderById } from '../../services/pos/posApi';
-import { fromWebVoucher, resolveBranding, toReceiptData } from './lib';
+import { fromWebVoucher, receiptSeller, resolveBranding, toReceiptData } from './lib';
 
 export const getSaleReceipt = async (sale: CompletedSale) => {
   const shop = useShopStore.getState();
@@ -12,7 +11,6 @@ export const getSaleReceipt = async (sale: CompletedSale) => {
   const { settings, receiptSlot } = useShopStore.getState();
   const options = {
     branding: resolveBranding(settings, receiptSlot),
-    cashierName: useAuthStore.getState().userName ?? undefined,
   };
   // The success screen can stay open while someone else packs part of the sale.
   const result = await fetchOrderById(sale.order._id);
@@ -23,6 +21,7 @@ export const getSaleReceipt = async (sale: CompletedSale) => {
   if (!order.deli) return toReceiptData({ ...sale, order }, options);
 
   return fromWebVoucher({
+    cashierName: receiptSeller(order),
     invoiceNumber: order.orderNumber, date: order.createdAt || sale.completedAt,
     deli: order.deli, salesChannel: order.salesChannel, isRegularOrder: true,
     items: order.ordersProducts.map(line => {
