@@ -12,7 +12,6 @@ export interface StockAlertItem {
   productCode: string;
   categoryName: string;
   stockQty: number;
-  buyingPrice: number;
   sellingPrice: number;
   type: StockAlertType;
   threshold: number;
@@ -42,7 +41,6 @@ export const toAlertItem = (product: PosProduct, rules: AlertRules): StockAlertI
     productCode: product.productCode || product.SKU || '',
     categoryName: product.category || 'အထွေထွေ',
     stockQty,
-    buyingPrice: product.buyingPrice || 0,
     sellingPrice: product.sellingPrice || 0,
     type,
     threshold: rules.lowStockThreshold,

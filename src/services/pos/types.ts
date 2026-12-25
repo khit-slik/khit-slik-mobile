@@ -30,7 +30,7 @@ export interface PosProduct {
   availableQuantity?: number;
   quantity?: number;
   stockShop?: number;
-  buyingPrice?: number;
+  buyingPrice?: number | null;
   status?: 'active' | 'inactive';
 }
 
@@ -43,6 +43,7 @@ export interface FetchProductsParams {
 }
 
 export interface FetchProductsResponse extends ApiResponse<PosProduct[]> {
+  canPurchase?: boolean;
   pagination?: Pagination;
 }
 

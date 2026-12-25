@@ -47,7 +47,7 @@ describe('classifyStock', () => {
 });
 
 describe('toAlertItem', () => {
-  it('builds the alert with prices and category', () => {
+  it('keeps selling price and category without copying cost into alerts', () => {
     expect(toAlertItem(product('a', 3), rules)).toEqual({
       id: 'low_a',
       productId: 'a',
@@ -55,7 +55,6 @@ describe('toAlertItem', () => {
       productCode: 'CODE-a',
       categoryName: 'Oil',
       stockQty: 3,
-      buyingPrice: 800,
       sellingPrice: 1000,
       type: 'low_stock',
       threshold: 5,

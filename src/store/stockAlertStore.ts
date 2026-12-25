@@ -14,6 +14,7 @@ const MAX_PAGES = 30;
 
 interface StockAlertState {
   alerts: StockAlertItem[];
+  canPurchase: boolean;
   readIds: string[];
   isLoading: boolean;
   isLoaded: boolean;
@@ -50,19 +51,22 @@ const loadReadIds = async (): Promise<string[]> => {
 };
 
 // The backend has no stock filter, so this walks every page of active products
-const fetchAllActiveProducts = async (): Promise<{ products: PosProduct[] } | { error: string }> => {
+const fetchAllActiveProducts = async (): Promise<{ products: PosProduct[]; canPurchase: boolean } | { error: string }> => {
   const products: PosProduct[] = [];
+  let canPurchase = false;
   for (let page = 1; page <= MAX_PAGES; page += 1) {
     const res = await fetchProducts({ page, limit: PAGE_SIZE, status: 'active' });
     if (!res.success) return { error: res.message };
+    canPurchase = res.canPurchase === true;
     products.push(...(res.data || []));
     if (page >= (res.pagination?.totalPages ?? 1) || !res.data?.length) break;
   }
-  return { products };
+  return { products, canPurchase };
 };
 
 export const useStockAlertStore = create<StockAlertState>((set, get) => ({
   alerts: [],
+  canPurchase: false,
   readIds: [],
   isLoading: false,
   isLoaded: false,
@@ -70,7 +74,7 @@ export const useStockAlertStore = create<StockAlertState>((set, get) => ({
 
   loadAlerts: async () => {
     if (get().isLoading) return;
-    set({ isLoading: true, error: null });
+    set({ isLoading: true, error: null, canPurchase: false });
     const settings = useNotificationSettingsStore.getState();
     if (!settings.isLoaded) await settings.loadSettings();
     const savedReadIds = get().isLoaded ? get().readIds : await loadReadIds();
@@ -89,7 +93,7 @@ export const useStockAlertStore = create<StockAlertState>((set, get) => ({
     // Forget "read" marks for products that are no longer low
     const active = new Set(alerts.map((a) => a.id));
     const readIds = savedReadIds.filter((id) => active.has(id));
-    set({ alerts, readIds, isLoading: false, isLoaded: true });
+    set({ alerts, readIds, canPurchase: result.canPurchase, isLoading: false, isLoaded: true });
     saveReadIds(readIds);
   },
 

@@ -66,7 +66,7 @@ export default function NotificationScreen() {
   const { width } = useWindowDimensions();
   const isTablet = width >= TABLET_MIN_WIDTH;
 
-  const { alerts, readIds, isLoading, isLoaded, error, loadAlerts, markAsRead, markAllAsRead } = useStockAlertStore();
+  const { alerts, canPurchase, readIds, isLoading, isLoaded, error, loadAlerts, markAsRead, markAllAsRead } = useStockAlertStore();
   const unreadCount = useUnreadAlertCount();
   const notifEnabled = useNotificationSettingsStore((s) => s.enabled);
   const lowStockThreshold = useNotificationSettingsStore((s) => s.lowStockThreshold) || 5;
@@ -118,7 +118,7 @@ export default function NotificationScreen() {
   };
 
   const handleOrderStock = (item: StockAlertItem) => {
-    openAlertDestination('order', item);
+    if (canPurchase) openAlertDestination('order', item);
   };
 
   const filterOptions: { key: FilterType; label: string; icon: IoniconName }[] = [
@@ -366,14 +366,16 @@ export default function NotificationScreen() {
                       >
                         <Text style={styles.actionBtnText}>ကြည့်မယ်</Text>
                       </TouchableOpacity>
-                      <TouchableOpacity
-                        style={styles.actionBtn}
-                        activeOpacity={0.8}
-                        accessibilityLabel={`${item.productName} မှာမယ်`}
-                        onPress={() => handleOrderStock(item)}
-                      >
-                        <Text style={styles.actionBtnText}>မှာမယ်</Text>
-                      </TouchableOpacity>
+                      {canPurchase && (
+                        <TouchableOpacity
+                          style={styles.actionBtn}
+                          activeOpacity={0.8}
+                          accessibilityLabel={`${item.productName} မှာမယ်`}
+                          onPress={() => handleOrderStock(item)}
+                        >
+                          <Text style={styles.actionBtnText}>မှာမယ်</Text>
+                        </TouchableOpacity>
+                      )}
                     </View>
                   </TouchableOpacity>
                 );
